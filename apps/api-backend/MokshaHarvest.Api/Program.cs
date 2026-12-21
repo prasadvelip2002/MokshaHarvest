@@ -96,7 +96,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:3000"];
+var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+var singleCorsValue = builder.Configuration["Cors:AllowedOrigins"];
+var splitOrigins = string.IsNullOrWhiteSpace(singleCorsValue)
+    ? Array.Empty<string>()
+    : singleCorsValue.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+var allowedOrigins = configuredOrigins
+    .Concat(splitOrigins)
+    .Concat(["http://localhost:3000", "https://moksha-harvest.vercel.app"])
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("StorefrontCors", policy =>
