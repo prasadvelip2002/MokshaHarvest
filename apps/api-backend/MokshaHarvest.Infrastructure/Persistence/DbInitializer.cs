@@ -68,7 +68,7 @@ public static class DbInitializer
                 new() { Key = "Brand:Name", Group = "Brand", Value = "Moksha Harvest", Description = "Storefront brand name", IsPublic = true },
                 new() { Key = "Brand:Tagline", Group = "Brand", Value = "Pure • Natural • Authentic", Description = "Brand tagline", IsPublic = true },
                 new() { Key = "Brand:Message", Group = "Brand", Value = "Made with Care for Better Living", Description = "Brand message", IsPublic = true },
-                new() { Key = "Contact:WhatsAppNumber", Group = "Contact", Value = "+91 8073848154", Description = "Official WhatsApp & phone number", IsPublic = true },
+                new() { Key = "Contact:WhatsAppNumber", Group = "Contact", Value = "+91 9482893969", Description = "Official WhatsApp & phone number", IsPublic = true },
                 new() { Key = "Social:InstagramHandle", Group = "Social", Value = "@moksha_harvest", Description = "Instagram handle", IsPublic = true },
                 new() { Key = "Social:InstagramUrl", Group = "Social", Value = "https://www.instagram.com/moksha_harvest/", Description = "Instagram URL", IsPublic = true },
                 new() { Key = "Business:Address", Group = "Business", Value = "", Description = "Registered business address (configure in Admin Settings)", IsPublic = true },
@@ -81,6 +81,15 @@ public static class DbInitializer
                 new() { Key = "Shipping:DefaultFreeThreshold", Group = "Shipping", Value = "799", Description = "Configurable free shipping threshold in INR", IsPublic = true }
             };
             db.StoreSettings.AddRange(settings);
+        }
+        else
+        {
+            var waSetting = await db.StoreSettings.FirstOrDefaultAsync(s => s.Key == "Contact:WhatsAppNumber", ct);
+            if (waSetting is not null && waSetting.Value == "+91 8073848154")
+            {
+                waSetting.Value = "+91 9482893969";
+                waSetting.UpdatedAtUtc = DateTime.UtcNow;
+            }
         }
 
         // 4. Seed Shipping Zones & Rates

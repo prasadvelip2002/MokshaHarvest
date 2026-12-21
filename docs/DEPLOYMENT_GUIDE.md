@@ -18,7 +18,7 @@
 - `NEXT_PUBLIC_API_BASE_URL`: Public HTTPS URL of ASP.NET Core API
 - `NEXT_PUBLIC_RAZORPAY_KEY_ID`: Razorpay public Key ID
 - `NEXT_PUBLIC_SITE_URL`: Canonical storefront URL (used for Open Graph & `sitemap.xml`)
-- `NEXT_PUBLIC_WHATSAPP_NUMBER`: `918073848154`
+- `NEXT_PUBLIC_WHATSAPP_NUMBER`: `919482893969`
 
 ## 2. Production Build Commands
 
@@ -54,7 +54,7 @@ Because this storefront uses **Next.js App Router** (not Vite), set Next.js publ
 - `NEXT_PUBLIC_API_BASE_URL` = `https://your-render-service.onrender.com`
 - `NEXT_PUBLIC_RAZORPAY_KEY_ID` = your Razorpay Key ID (public key only)
 - `NEXT_PUBLIC_SITE_URL` = `https://your-vercel-domain.vercel.app`
-- `NEXT_PUBLIC_WHATSAPP_NUMBER` = `918073848154`
+- `NEXT_PUBLIC_WHATSAPP_NUMBER` = `919482893969`
 
 ## 4. Health Checks & Monitoring
 - Backend exposes `/health` (checks ASP.NET Core process + Neon PostgreSQL `NpgSql` connectivity).

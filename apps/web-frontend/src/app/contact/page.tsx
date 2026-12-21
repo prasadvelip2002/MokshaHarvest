@@ -42,7 +42,7 @@ export default function ContactPage() {
           <div className="mt-6 space-y-4 rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-6 text-sm">
             <div className="flex items-center gap-3">
               <Phone className="h-5 w-5 text-[#0B3825]" />
-              <span>{settings?.whatsAppNumber || "+91 8073848154"}</span>
+              <span>{settings?.whatsAppNumber || "+91 9482893969"}</span>
             </div>
             <div className="flex items-center gap-3">
               <InstagramIcon className="h-5 w-5 text-[#0B3825]" />

@@ -50,7 +50,7 @@ export default function RootLayout({
     sameAs: ["https://www.instagram.com/moksha_harvest/"],
     contactPoint: {
       "@type": "ContactPoint",
-      telephone: "+91-8073848154",
+      telephone: "+91-9482893969",
       contactType: "customer service",
       areaServed: "IN",
     },

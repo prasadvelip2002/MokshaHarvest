@@ -88,7 +88,7 @@ public class CatalogueController : BaseApiController
             map.GetValueOrDefault("Brand:Name", "Moksha Harvest"),
             map.GetValueOrDefault("Brand:Tagline", "Pure • Natural • Authentic"),
             map.GetValueOrDefault("Brand:Message", "Made with Care for Better Living"),
-            map.GetValueOrDefault("Contact:WhatsAppNumber", "+91 8073848154"),
+            map.GetValueOrDefault("Contact:WhatsAppNumber", "+91 9482893969"),
             map.GetValueOrDefault("Social:InstagramHandle", "@moksha_harvest"),
             map.GetValueOrDefault("Social:InstagramUrl", "https://www.instagram.com/moksha_harvest/"),
             NullIfEmpty(map.GetValueOrDefault("Business:Address")),

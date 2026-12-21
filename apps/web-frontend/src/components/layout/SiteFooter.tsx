@@ -56,7 +56,7 @@ export function SiteFooter() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#F8F3E7]/20 px-3 py-2 text-xs font-medium transition hover:border-[#C89B3C] hover:text-[#C89B3C]"
               >
                 <MessageCircle className="h-4 w-4" />
-                {settings?.whatsAppNumber || "+91 8073848154"}
+                {settings?.whatsAppNumber || "+91 9482893969"}
               </a>
             </div>
           </div>

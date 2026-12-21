@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 const FAQS = [
   {
     q: "Are Moksha Harvest products available for bulk and wholesale orders?",
-    a: "Yes! Bulk and wholesale orders are available across India. You can submit our Bulk Orders form or message us directly on WhatsApp at +91 8073848154.",
+    a: "Yes! Bulk and wholesale orders are available across India. You can submit our Bulk Orders form or message us directly on WhatsApp at +91 9482893969.",
   },
   {
     q: "How do I check if delivery is available at my PIN code?",

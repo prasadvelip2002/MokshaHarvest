@@ -13,7 +13,7 @@ export function formatInr(amount: number): string {
   }).format(amount);
 }
 
-export const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "918073848154";
+export const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "919482893969";
 
 export function buildWhatsAppLink(message: string): string {
   const num = WHATSAPP_NUMBER.replace(/[^0-9]/g, "");
