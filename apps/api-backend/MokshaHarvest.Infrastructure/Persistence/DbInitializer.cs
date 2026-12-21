@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -47,6 +48,16 @@ public static class DbInitializer
         {
             await EnsureDevUserAsync(userManager, "admin@mokshaharvest.local", "Moksha@Admin2026!", "Moksha Harvest Admin", ["SuperAdmin", "Admin"], db, ct);
             await EnsureDevUserAsync(userManager, "customer@mokshaharvest.local", "Moksha@User2026!", "Ananya Rao", ["Customer"], db, ct);
+        }
+        else
+        {
+            var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+            var seedAdminEmail = config["SeedAdmin:Email"];
+            var seedAdminPassword = config["SeedAdmin:Password"];
+            if (!string.IsNullOrWhiteSpace(seedAdminEmail) && !string.IsNullOrWhiteSpace(seedAdminPassword))
+            {
+                await EnsureDevUserAsync(userManager, seedAdminEmail.Trim(), seedAdminPassword, "Moksha Harvest SuperAdmin", ["SuperAdmin", "Admin"], db, ct);
+            }
         }
 
         // 3. Seed Store Settings (no invented FSSAI, GSTIN, address, or official email)

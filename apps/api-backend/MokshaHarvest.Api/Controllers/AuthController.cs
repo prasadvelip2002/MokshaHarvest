@@ -195,7 +195,13 @@ public class AuthController : BaseApiController
             }
         }
 
-        Response.Cookies.Delete(RefreshCookieName);
+        Response.Cookies.Delete(RefreshCookieName, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = !_env.IsDevelopment(),
+            SameSite = _env.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
+            Path = "/api/v1/auth"
+        });
         return Ok(ApiResponse<string>.Ok("logged_out", "Logged out successfully."));
     }
 
@@ -286,7 +292,7 @@ public class AuthController : BaseApiController
         {
             HttpOnly = true,
             Secure = !_env.IsDevelopment(),
-            SameSite = SameSiteMode.Lax,
+            SameSite = _env.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
             Expires = DateTimeOffset.UtcNow.AddDays(days),
             Path = "/api/v1/auth"
         });

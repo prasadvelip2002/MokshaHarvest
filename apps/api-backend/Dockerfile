@@ -14,6 +14,5 @@ RUN dotnet publish MokshaHarvest.Api/MokshaHarvest.Api.csproj -c Release -o /app
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 EXPOSE 5050
-ENV ASPNETCORE_URLS=http://+:5050
 COPY --from=build /app/publish .
-ENTRYPOINT ["dotnet", "MokshaHarvest.Api.dll"]
+ENTRYPOINT ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-5050} dotnet MokshaHarvest.Api.dll"]

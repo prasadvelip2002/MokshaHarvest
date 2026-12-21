@@ -8,8 +8,12 @@ services:
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
-      - key: ASPNETCORE_URLS
-        value: http://+:5050
+      - key: PORT
+        value: "5050"
+      - key: SeedAdmin__Email
+        sync: false
+      - key: SeedAdmin__Password
+        sync: false
       - key: ConnectionStrings__DefaultConnection
         sync: false
       - key: Jwt__Secret
