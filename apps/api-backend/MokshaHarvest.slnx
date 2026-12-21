@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="MokshaHarvest.Api/MokshaHarvest.Api.csproj" />
+  <Project Path="MokshaHarvest.Application/MokshaHarvest.Application.csproj" />
+  <Project Path="MokshaHarvest.Domain/MokshaHarvest.Domain.csproj" />
+  <Project Path="MokshaHarvest.Infrastructure/MokshaHarvest.Infrastructure.csproj" />
+  <Project Path="MokshaHarvest.Tests/MokshaHarvest.Tests.csproj" />
+</Solution>

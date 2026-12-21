@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#FCF9F2"/>
+      <stop offset="100%" stop-color="#ECE4D2"/>
+    </radialGradient>
+    <linearGradient id="pouchBody" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E7DFCC"/>
+      <stop offset="18%" stop-color="#F8F3E7"/>
+      <stop offset="82%" stop-color="#F6F0E2"/>
+      <stop offset="100%" stop-color="#DDD3BD"/>
+    </linearGradient>
+    <linearGradient id="topBand" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#07271A"/>
+      <stop offset="50%" stop-color="#0B3825"/>
+      <stop offset="100%" stop-color="#07271A"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-10%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="24" stdDeviation="20" flood-color="#202B23" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="1000" height="1000" fill="url(#bg)"/>
+  <ellipse cx="470" cy="842" rx="250" ry="34" fill="#3A2F22" opacity="0.14"/>
+  <g filter="url(#shadow)">
+    <!-- Stand-up Pouch -->
+    <path d="M260 155 L680 155 L702 792 C704 824, 675 842, 640 842 L300 842 C265 842, 236 824, 238 792 Z" fill="url(#pouchBody)" stroke="#D4C9B2" stroke-width="3"/>
+    <!-- Resealable Forest Green Header -->
+    <path d="M260 155 L680 155 L684 265 L256 265 Z" fill="url(#topBand)"/>
+    <line x1="258" y1="222" x2="682" y2="222" stroke="#C89B3C" stroke-width="3" opacity="0.85"/>
+    <!-- Accent Ribbon -->
+    <rect x="246" y="658" width="448" height="105" fill="#D97B29"/>
+    <rect x="246" y="652" width="448" height="6" fill="#C89B3C"/>
+    <!-- Botanical Crest -->
+    <circle cx="470" cy="345" r="46" fill="none" stroke="#0B3825" stroke-width="2" opacity="0.35"/>
+    <path d="M470 315 C454 330, 454 352, 470 364 C486 352, 486 330, 470 315 Z" fill="#0B3825"/>
+    <path d="M442 338 C455 330, 466 340, 468 355 C453 358, 444 350, 442 338 Z" fill="#71843C"/>
+    <path d="M498 338 C485 330, 474 340, 472 355 C487 358, 496 350, 498 338 Z" fill="#71843C"/>
+    <!-- Brand Typography -->
+    <text x="470" y="438" text-anchor="middle" font-family="Georgia, serif" font-size="40" font-weight="bold" letter-spacing="4" fill="#0B3825">MOKSHA HARVEST</text>
+    <text x="470" y="472" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" letter-spacing="4" fill="#68736B">PURE • NATURAL • AUTHENTIC</text>
+    <line x1="365" y1="498" x2="575" y2="498" stroke="#C89B3C" stroke-width="2"/>
+    <text x="470" y="562" text-anchor="middle" font-family="Georgia, serif" font-size="38" font-weight="bold" fill="#202B23">Papaya Pulp Powder</text>
+    <text x="470" y="604" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" fill="#68736B">Natural Fruit Pulp Powder</text>
+    <text x="470" y="718" text-anchor="middle" font-family="Georgia, serif" font-size="22" letter-spacing="2" fill="#F8F3E7">MADE WITH CARE FOR BETTER LIVING</text>
+  </g>
+  <!-- Small ceramic bowl with powder beside pouch -->
+  <g filter="url(#shadow)">
+    <ellipse cx="730" cy="795" rx="115" ry="44" fill="#FAF6EC" stroke="#D8CEBC" stroke-width="3"/>
+    <path d="M615 795 C625 855, 835 855, 845 795 Z" fill="#EFE8D7" stroke="#D8CEBC" stroke-width="3"/>
+    <ellipse cx="730" cy="790" rx="95" ry="30" fill="#E89238"/>
+    <path d="M655 786 Q730 742 805 786 Z" fill="#E89238"/>
+  </g>
+  <text x="500" y="938" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#68736B">CLIENT REVIEW PACKAGING MOCKUP • PURE • NATURAL • AUTHENTIC</text>
+</svg>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#FCF9F2"/>
+      <stop offset="100%" stop-color="#EDE5D4"/>
+    </radialGradient>
+    <linearGradient id="lid" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#07271A"/>
+      <stop offset="35%" stop-color="#124C34"/>
+      <stop offset="70%" stop-color="#0B3825"/>
+      <stop offset="100%" stop-color="#062015"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="15%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="85%" stop-color="#ffffff" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.38"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-10%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="26" stdDeviation="22" flood-color="#202B23" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect width="1000" height="1000" fill="url(#bg)"/>
+  <ellipse cx="500" cy="835" rx="220" ry="34" fill="#3A2F22" opacity="0.16"/>
+  <g filter="url(#shadow)">
+    <!-- Jar Body -->
+    <rect x="295" y="255" width="410" height="565" rx="56" fill="#697E32" stroke="#D8CEBC" stroke-width="4"/>
+    <!-- Pickle texture chunks -->
+    <circle cx="360" cy="330" r="32" fill="#3D531B" opacity="0.75"/>
+    <circle cx="440" cy="310" r="24" fill="#71843C" opacity="0.7"/>
+    <circle cx="560" cy="325" r="36" fill="#3D531B" opacity="0.8"/>
+    <circle cx="640" cy="350" r="28" fill="#71843C" opacity="0.65"/>
+    <circle cx="350" cy="740" r="34" fill="#3D531B" opacity="0.8"/>
+    <circle cx="465" cy="765" r="28" fill="#71843C" opacity="0.75"/>
+    <circle cx="585" cy="755" r="36" fill="#3D531B" opacity="0.8"/>
+    <circle cx="650" cy="725" r="24" fill="#71843C" opacity="0.7"/>
+    <!-- Glass shine overlay -->
+    <rect x="295" y="255" width="410" height="565" rx="56" fill="url(#glass)"/>
+    <!-- Gold neck collar -->
+    <rect x="315" y="226" width="370" height="32" rx="8" fill="#C89B3C"/>
+    <!-- Forest green twist lid -->
+    <rect x="298" y="168" width="404" height="66" rx="18" fill="url(#lid)"/>
+    <rect x="310" y="176" width="380" height="8" rx="4" fill="#2A6B4F" opacity="0.45"/>
+    <!-- Matte Cream Label -->
+    <rect x="322" y="388" width="356" height="310" rx="10" fill="#FAF6EC" stroke="#0B3825" stroke-width="3"/>
+    <rect x="334" y="400" width="332" height="286" rx="6" fill="none" stroke="#71843C" stroke-width="2"/>
+    <!-- Botanical motif -->
+    <path d="M500 426 C485 438, 485 454, 500 462 C515 454, 515 438, 500 426 Z" fill="#0B3825"/>
+    <path d="M476 444 C486 438, 496 446, 498 456 C486 458, 478 452, 476 444 Z" fill="#71843C"/>
+    <path d="M524 444 C514 438, 504 446, 502 456 C514 458, 522 452, 524 444 Z" fill="#71843C"/>
+    <text x="500" y="512" text-anchor="middle" font-family="Georgia, serif" font-size="38" font-weight="bold" letter-spacing="3" fill="#0B3825">MOKSHA</text>
+    <text x="500" y="554" text-anchor="middle" font-family="Georgia, serif" font-size="38" font-weight="bold" letter-spacing="3" fill="#0B3825">HARVEST</text>
+    <line x1="395" y1="575" x2="605" y2="575" stroke="#C89B3C" stroke-width="2.5"/>
+    <text x="500" y="625" text-anchor="middle" font-family="Georgia, serif" font-size="31" font-weight="600" fill="#202B23">Green Chilli Pickle</text>
+    <text x="500" y="662" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" letter-spacing="2" fill="#71843C">HOMEMADE SPICED CHILLI</text>
+  </g>
+  <text x="500" y="938" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#68736B">CLIENT REVIEW PACKAGING MOCKUP • PURE • NATURAL • AUTHENTIC</text>
+</svg>

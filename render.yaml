@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: moksha-harvest-api
+    runtime: docker
+    dockerfilePath: ./apps/api-backend/Dockerfile
+    dockerContext: ./apps/api-backend
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:5050
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Secret
+        sync: false
+      - key: Jwt__Issuer
+        value: MokshaHarvestApi
+      - key: Jwt__Audience
+        value: MokshaHarvestWeb
+      - key: Cors__AllowedOrigins__0
+        sync: false
+      - key: Razorpay__KeyId
+        sync: false
+      - key: Razorpay__KeySecret
+        sync: false
+      - key: Razorpay__WebhookSecret
+        sync: false
+      - key: WhatsApp__AccessToken
+        sync: false
+      - key: WhatsApp__PhoneNumberId
+        sync: false
+      - key: WhatsApp__BusinessAccountId
+        sync: false
+      - key: WhatsApp__WebhookVerifyToken
+        sync: false
+      - key: WhatsApp__AppSecret
+        sync: false
+      - key: Email__Host
+        sync: false
+      - key: Email__Port
+        value: "587"
+      - key: Email__Username
+        sync: false
+      - key: Email__Password
+        sync: false
+      - key: Cloudinary__CloudName
+        sync: false
+      - key: Cloudinary__ApiKey
+        sync: false
+      - key: Cloudinary__ApiSecret
+        sync: false

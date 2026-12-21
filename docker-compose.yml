@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: moksha-harvest-db
+    environment:
+      POSTGRES_DB: moksha_harvest_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_DEV_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d moksha_harvest_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api-backend:
+    build:
+      context: ./apps/api-backend
+      dockerfile: Dockerfile
+    container_name: moksha-harvest-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5050
+      ConnectionStrings__DefaultConnection: ${NEON_OR_LOCAL_CONNECTION:-Host=postgres;Database=moksha_harvest_dev;Username=postgres;Password=postgres}
+      Jwt__Secret: ${JWT_SECRET:-DEV_ONLY_REPLACE_IN_PRODUCTION_WITH_64_BYTE_SECRET_KEY_MOKSHA_HARVEST_2026!}
+      Cors__AllowedOrigins__0: http://localhost:3000
+      Razorpay__KeyId: ${RAZORPAY_KEY_ID:-}
+      Razorpay__KeySecret: ${RAZORPAY_KEY_SECRET:-}
+      Razorpay__WebhookSecret: ${RAZORPAY_WEBHOOK_SECRET:-}
+      WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}
+      WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WhatsApp__WebhookVerifyToken: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      WhatsApp__AppSecret: ${WHATSAPP_APP_SECRET:-}
+    ports:
+      - "5050:5050"
+
+  web-frontend:
+    build:
+      context: ./apps/web-frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:5050
+        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+        NEXT_PUBLIC_WHATSAPP_NUMBER: "918073848154"
+    container_name: moksha-harvest-web
+    depends_on:
+      - api-backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

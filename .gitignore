@@ -1,0 +1,28 @@
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+playwright-report/
+test-results/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+publish/
+wwwroot/uploads/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+appsettings.Production.json
+appsettings.*.local.json
+
+# Logs & OS
+logs/
+*.log
+.DS_Store
+Thumbs.db
