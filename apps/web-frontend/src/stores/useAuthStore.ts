@@ -12,7 +12,9 @@ interface AuthState {
   logout: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+let hydratePromise: Promise<void> | null = null;
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   session: null,
   isHydrated: false,
   setSession: (session) => {
@@ -20,18 +22,27 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ session, isHydrated: true });
   },
   hydrateSession: async () => {
-    try {
-      const res = await apiClient.post<{ success: boolean; data: AuthSession }>("/auth/refresh");
-      if (res.data?.success && res.data.data) {
-        setAccessToken(res.data.data.accessToken);
-        set({ session: res.data.data, isHydrated: true });
-        return;
+    if (get().isHydrated) return;
+    if (hydratePromise) return hydratePromise;
+
+    hydratePromise = (async () => {
+      try {
+        const res = await apiClient.post<{ success: boolean; data: AuthSession }>("/auth/refresh");
+        if (res.data?.success && res.data.data) {
+          setAccessToken(res.data.data.accessToken);
+          set({ session: res.data.data, isHydrated: true });
+          return;
+        }
+      } catch {
+        // Guest user or expired refresh cookie
       }
-    } catch {
-      // Guest user or expired refresh cookie
-    }
-    setAccessToken(null);
-    set({ session: null, isHydrated: true });
+      setAccessToken(null);
+      set({ session: null, isHydrated: true });
+    })().finally(() => {
+      hydratePromise = null;
+    });
+
+    return hydratePromise;
   },
   logout: async () => {
     try {

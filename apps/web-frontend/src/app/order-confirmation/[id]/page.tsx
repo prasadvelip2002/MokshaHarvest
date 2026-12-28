@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock, FileText, Package } from "lucide-react";
 import { storefrontApi } from "@/services/storefrontService";
-import { API_BASE_URL } from "@/lib/api";
 import { formatInr } from "@/lib/utils";
 
 export default function OrderConfirmationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -55,9 +54,12 @@ export default function OrderConfirmationPage({ params }: { params: Promise<{ id
         </p>
 
         {!isConfirmed && order.paymentMethod === "Razorpay" && (
-          <div className="mt-4 rounded-xl border border-[#C89B3C]/50 bg-[#F8F3E7] p-4 text-xs text-[#593822]">
-            Online payment is currently pending verification. Once Razorpay merchant keys are
-            configured and payment is completed, this order moves automatically to Confirmed.
+          <div className="mt-4 rounded-xl border border-[#C89B3C]/50 bg-[#F8F3E7] p-4 text-xs leading-relaxed text-[#593822]">
+            <strong>No online payment was captured yet.</strong> Razorpay merchant keys are not
+            configured in this local environment, so checkout reserved this order as{" "}
+            <strong>Pending Payment</strong>. Configure live/test Razorpay keys (
+            <code>Razorpay__KeyId</code> &amp; <code>Razorpay__KeySecret</code>) to accept online
+            payments, or use Cash on Delivery when testing locally.
           </div>
         )}
 
@@ -81,19 +83,23 @@ export default function OrderConfirmationPage({ params }: { params: Promise<{ id
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
-            href={`/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+            href={`/orders/${order.id}?orderNumber=${encodeURIComponent(order.orderNumber)}`}
             className="inline-flex items-center gap-2 rounded-xl bg-[#0B3825] px-5 py-2.5 text-sm font-semibold text-[#F8F3E7]"
+          >
+            <Package className="h-4 w-4" /> View Order Details
+          </Link>
+          <Link
+            href={`/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#0B3825] px-5 py-2.5 text-sm font-semibold text-[#0B3825]"
           >
             <Package className="h-4 w-4" /> Track Order
           </Link>
-          <a
-            href={`${API_BASE_URL}/api/v1/orders/${order.id}/invoice`}
-            target="_blank"
-            rel="noopener noreferrer"
+          <Link
+            href={`/orders/${order.id}/invoice?orderNumber=${encodeURIComponent(order.orderNumber)}`}
             className="inline-flex items-center gap-2 rounded-xl border border-[#0B3825] px-5 py-2.5 text-sm font-semibold text-[#0B3825]"
           >
             <FileText className="h-4 w-4" /> View Invoice
-          </a>
+          </Link>
         </div>
       </div>
     </div>

@@ -16,6 +16,7 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
     private readonly IPaymentGatewayService _paymentGateway;
     private readonly IWhatsAppService _whatsAppService;
     private readonly IEmailService _emailService;
+    private readonly ICatalogueCacheInvalidator? _cacheInvalidator;
 
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -23,12 +24,14 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
         IAppDbContext db,
         IPaymentGatewayService paymentGateway,
         IWhatsAppService whatsAppService,
-        IEmailService emailService)
+        IEmailService emailService,
+        ICatalogueCacheInvalidator? cacheInvalidator = null)
     {
         _db = db;
         _paymentGateway = paymentGateway;
         _whatsAppService = whatsAppService;
         _emailService = emailService;
+        _cacheInvalidator = cacheInvalidator;
     }
 
     public async Task<ShippingCheckResponseDto> CheckShippingAsync(ShippingCheckRequestDto request, CancellationToken ct = default)
@@ -342,6 +345,9 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
             return (createdOrder, rzpOrderId);
         }, ct);
 
+        if (_cacheInvalidator is not null)
+            await _cacheInvalidator.InvalidateAllAsync(ct);
+
         if (paymentMethod == PaymentMethod.CashOnDelivery)
         {
             await DispatchOrderConfirmationAsync(order, request.WhatsAppOptIn, ct);
@@ -544,6 +550,8 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
             webhook.IsProcessed = true;
             webhook.ProcessedAtUtc = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
+            if (_cacheInvalidator is not null)
+                await _cacheInvalidator.InvalidateAllAsync(ct);
         }
         catch (Exception ex)
         {
@@ -555,21 +563,62 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
 
     public async Task<IReadOnlyList<OrderSummaryDto>> GetUserOrdersAsync(Guid userId, CancellationToken ct = default)
     {
-        return await _db.Orders
+        var orders = await _db.Orders
             .AsNoTracking()
+            .Include(o => o.Items)
             .Where(o => o.UserId == userId && !o.IsDeleted)
             .OrderByDescending(o => o.CreatedAtUtc)
-            .Select(o => new OrderSummaryDto(
-                o.Id,
-                o.OrderNumber,
-                o.OrderStatus.ToString(),
-                o.PaymentStatus.ToString(),
-                o.PaymentMethod.ToString(),
-                o.TotalAmount,
-                o.Items.Sum(i => i.Quantity),
-                o.CreatedAtUtc
-            ))
             .ToListAsync(ct);
+
+        if (orders.Count == 0)
+            return [];
+
+        var productIds = orders
+            .SelectMany(o => o.Items)
+            .Select(i => i.ProductId)
+            .Distinct()
+            .ToList();
+
+        var productMeta = await _db.Products
+            .AsNoTracking()
+            .Include(p => p.Images)
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(
+                p => p.Id,
+                p => (
+                    Slug: p.Slug,
+                    ImageUrl: p.Images
+                        .OrderByDescending(img => img.IsPrimary)
+                        .ThenBy(img => img.DisplayOrder)
+                        .Select(img => img.ImageUrl)
+                        .FirstOrDefault()
+                ),
+                ct);
+
+        return orders.Select(o => new OrderSummaryDto(
+            o.Id,
+            o.OrderNumber,
+            o.OrderStatus.ToString(),
+            o.PaymentStatus.ToString(),
+            o.PaymentMethod.ToString(),
+            o.TotalAmount,
+            o.Items.Sum(i => i.Quantity),
+            o.CreatedAtUtc,
+            o.Items.Select(i =>
+            {
+                var meta = productMeta.GetValueOrDefault(i.ProductId);
+                return new OrderItemPreviewDto(
+                    i.ProductId,
+                    i.ProductVariantId,
+                    i.ProductNameSnapshot,
+                    meta.Slug ?? string.Empty,
+                    i.VariantLabelSnapshot,
+                    i.Quantity,
+                    i.LineTotalAmount,
+                    meta.ImageUrl
+                );
+            }).ToList()
+        )).ToList();
     }
 
     public async Task<OrderDetailDto> GetOrderDetailAsync(Guid orderId, Guid? userId, bool isAdmin, string? guestOrderNumber = null, CancellationToken ct = default)
@@ -598,7 +647,7 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
         return MapOrderDetail(order);
     }
 
-    public async Task<OrderDetailDto> TrackOrderByNumberAsync(string orderNumber, string? emailOrPhone = null, CancellationToken ct = default)
+    public async Task<OrderDetailDto> TrackOrderByNumberAsync(string orderNumber, string? emailOrPhone = null, Guid? userId = null, bool isAdmin = false, CancellationToken ct = default)
     {
         var normalized = orderNumber.Trim().ToUpperInvariant();
         var order = await _db.Orders
@@ -609,12 +658,19 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
             .FirstOrDefaultAsync(o => o.OrderNumber.ToUpper() == normalized && !o.IsDeleted, ct)
             ?? throw new NotFoundException($"Order '{orderNumber}' was not found.", "order_not_found");
 
-        if (!string.IsNullOrWhiteSpace(emailOrPhone))
+        var isOwnerOrAdmin = isAdmin || (userId.HasValue && order.UserId == userId.Value);
+        if (!isOwnerOrAdmin)
         {
+            if (string.IsNullOrWhiteSpace(emailOrPhone))
+                throw new ForbiddenDomainException("Please enter the email address or phone number used for this order to view tracking details.");
+
             var probe = emailOrPhone.Trim();
-            var matches = string.Equals(order.GuestEmail, probe, StringComparison.OrdinalIgnoreCase) ||
-                          order.GuestPhone.EndsWith(probe, StringComparison.OrdinalIgnoreCase);
-            if (!matches)
+            var matchesEmail = string.Equals(order.GuestEmail, probe, StringComparison.OrdinalIgnoreCase);
+            var probeDigits = new string(probe.Where(char.IsDigit).ToArray());
+            var phoneDigits = new string(order.GuestPhone.Where(char.IsDigit).ToArray());
+            var matchesPhone = probeDigits.Length >= 10 && phoneDigits.EndsWith(probeDigits[^10..], StringComparison.Ordinal);
+
+            if (!matchesEmail && !matchesPhone)
                 throw new ForbiddenDomainException("Order number does not match the provided email or phone number.");
         }
 
@@ -657,6 +713,9 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
             return loadedOrder;
         }, ct);
 
+        if (_cacheInvalidator is not null)
+            await _cacheInvalidator.InvalidateAllAsync(ct);
+
         await _whatsAppService.SendTemplateNotificationAsync(
             order.Id,
             order.GuestPhone,
@@ -667,13 +726,16 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
         return await GetOrderDetailAsync(order.Id, userId, true, order.OrderNumber, ct);
     }
 
-    public async Task<string> GenerateInvoiceHtmlAsync(Guid orderId, Guid? userId, bool isAdmin, CancellationToken ct = default)
+    public async Task<string> GenerateInvoiceHtmlAsync(Guid orderId, Guid? userId, bool isAdmin, string? guestOrderNumber = null, CancellationToken ct = default)
     {
-        var detail = await GetOrderDetailAsync(orderId, userId, isAdmin, null, ct);
+        var detail = await GetOrderDetailAsync(orderId, userId, isAdmin, guestOrderNumber, ct);
         var settings = await _db.StoreSettings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value, ct);
-        var fssai = settings.GetValueOrDefault("Compliance:FssaiLicenseNumber", "Configured in Admin Settings");
-        var gstin = settings.GetValueOrDefault("Compliance:Gstin", "Configured in Admin Settings");
-        var address = settings.GetValueOrDefault("Business:Address", "Configured in Admin Settings");
+        var fssaiRaw = settings.GetValueOrDefault("Compliance:FssaiLicenseNumber", "");
+        var gstinRaw = settings.GetValueOrDefault("Compliance:Gstin", "");
+        var addressRaw = settings.GetValueOrDefault("Business:Address", "");
+        var fssai = string.IsNullOrWhiteSpace(fssaiRaw) ? "Pending Configuration" : fssaiRaw;
+        var gstin = string.IsNullOrWhiteSpace(gstinRaw) ? "Pending Configuration" : gstinRaw;
+        var address = string.IsNullOrWhiteSpace(addressRaw) ? "Pending Configuration" : addressRaw;
 
         var rows = string.Join("\n", detail.Items.Select(i =>
             $"<tr><td>{WebEncode(i.ProductName)} ({WebEncode(i.VariantLabel)})<br/><small>SKU: {WebEncode(i.Sku)}</small></td>" +
@@ -698,9 +760,13 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
     th { background: #F8F3E7; color: #0B3825; }
     .totals { margin-top: 20px; width: 320px; margin-left: auto; }
     .totals td { border: none; padding: 4px 8px; }
+    .actions { margin-bottom: 20px; text-align: right; }
+    .print-btn { background: #0B3825; color: #F8F3E7; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
+    @media print { .actions { display: none; } body { margin: 16px; } }
   </style>
 </head>
 <body>
+  <div class="actions"><button class="print-btn" onclick="window.print()">Print / Save PDF</button></div>
   <div class="header">
     <div>
       <h1>MOKSHA HARVEST</h1>
@@ -768,7 +834,11 @@ public class CheckoutAndOrderService : ICheckoutAndOrderService
         }
 
         if (expiredOrders.Count > 0)
+        {
             await _db.SaveChangesAsync(ct);
+            if (_cacheInvalidator is not null)
+                await _cacheInvalidator.InvalidateAllAsync(ct);
+        }
 
         return expiredOrders.Count;
     }

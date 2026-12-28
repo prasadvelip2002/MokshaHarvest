@@ -1,11 +1,17 @@
+using System.IO.Compression;
 using System.Text;
 using System.Threading.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using MokshaHarvest.Api.Middleware;
+using MokshaHarvest.Api.Services;
+using MokshaHarvest.Application.Interfaces;
 using MokshaHarvest.Application.Validators;
 using MokshaHarvest.Infrastructure;
 using MokshaHarvest.Infrastructure.Persistence;
@@ -38,6 +44,32 @@ builder.Host.UseSerilog((ctx, lc) => lc
     .ReadFrom.Configuration(ctx.Configuration)
     .Enrich.FromLogContext()
     .WriteTo.Console());
+
+builder.Services.AddMemoryCache(opt =>
+{
+    opt.SizeLimit = 2048;
+});
+
+builder.Services.AddOutputCache(options =>
+{
+    options.SizeLimit = 64 * 1024 * 1024; // 64 MB RAM ceiling for cached public responses
+    options.AddPolicy("CatalogueList", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromSeconds(60)).Tag(CatalogueCacheService.CatalogueTag));
+    options.AddPolicy("CatalogueDetail", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(2)).Tag(CatalogueCacheService.CatalogueTag));
+    options.AddPolicy("Banners", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(5)).Tag(CatalogueCacheService.BannersTag));
+    options.AddPolicy("PublicSettings", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(5)).Tag(CatalogueCacheService.SettingsTag));
+});
+
+builder.Services.AddSingleton<CatalogueCacheService>();
+builder.Services.AddSingleton<ICatalogueCacheInvalidator>(sp => sp.GetRequiredService<CatalogueCacheService>());
+
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(opt => opt.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(opt => opt.Level = CompressionLevel.Fastest);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -124,21 +156,33 @@ builder.Services.AddCors(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("auth", opt =>
-    {
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.PermitLimit = 20;
-    });
-    options.AddFixedWindowLimiter("checkout", opt =>
-    {
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.PermitLimit = 15;
-    });
-    options.AddFixedWindowLimiter("publicForms", opt =>
-    {
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.PermitLimit = 10;
-    });
+    static string GetClientIp(HttpContext ctx) =>
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    options.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: $"auth:{GetClientIp(ctx)}",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(1),
+            PermitLimit = 30,
+            QueueLimit = 0
+        }));
+    options.AddPolicy("checkout", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: $"checkout:{GetClientIp(ctx)}",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(1),
+            PermitLimit = 15,
+            QueueLimit = 0
+        }));
+    options.AddPolicy("publicForms", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: $"forms:{GetClientIp(ctx)}",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(1),
+            PermitLimit = 10,
+            QueueLimit = 0
+        }));
 });
 
 var healthChecks = builder.Services.AddHealthChecks();
@@ -171,8 +215,17 @@ else
     app.UseHsts();
 }
 
-app.UseStaticFiles();
+var webRootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var uploadsPath = Path.Combine(webRootPath, "uploads");
+Directory.CreateDirectory(uploadsPath);
+
+app.UseResponseCompression();
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(webRootPath)
+});
 app.UseCors("StorefrontCors");
+app.UseOutputCache();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -195,3 +248,36 @@ if (!app.Environment.IsEnvironment("Testing"))
 app.Run();
 
 public partial class Program { }
+
+/// <summary>
+/// Caches strictly public, non-user-specific catalogue GET responses even when callers send
+/// Authorization headers or cookies, with single-flight locking enabled.
+/// </summary>
+file sealed class PublicCatalogueOutputCachePolicy : IOutputCachePolicy
+{
+    public ValueTask CacheRequestAsync(OutputCacheContext context, CancellationToken cancellation)
+    {
+        var req = context.HttpContext.Request;
+        var isCacheableMethod = HttpMethods.IsGet(req.Method) || HttpMethods.IsHead(req.Method);
+        context.EnableOutputCaching = true;
+        context.AllowCacheLookup = isCacheableMethod;
+        context.AllowCacheStorage = isCacheableMethod;
+        context.AllowLocking = true;
+        context.CacheVaryByRules.QueryKeys = "*";
+        context.CacheVaryByRules.RouteValueNames = "*";
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask ServeFromCacheAsync(OutputCacheContext context, CancellationToken cancellation)
+        => ValueTask.CompletedTask;
+
+    public ValueTask ServeResponseAsync(OutputCacheContext context, CancellationToken cancellation)
+    {
+        var response = context.HttpContext.Response;
+        if (response.StatusCode != StatusCodes.Status200OK)
+        {
+            context.AllowCacheStorage = false;
+        }
+        return ValueTask.CompletedTask;
+    }
+}

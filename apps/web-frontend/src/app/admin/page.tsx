@@ -2,14 +2,18 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   Boxes,
   Download,
   IndianRupee,
+  LogOut,
   MessageSquare,
   Package,
+  Pencil,
+  Plus,
   Settings,
   ShoppingBag,
   Tag,
@@ -19,12 +23,18 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { adminApi } from "@/services/adminService";
 import { useCartUiStore } from "@/stores/useCartUiStore";
 import { buildWhatsAppLink, formatInr } from "@/lib/utils";
+import { ProductFormModal, type AdminProductRecord } from "@/components/admin/ProductFormModal";
+
+function formatLabel(raw: string): string {
+  return raw.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
 
 type AdminTab = "overview" | "products" | "inventory" | "orders" | "customers" | "coupons" | "settings";
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const qc = useQueryClient();
-  const { session, isHydrated } = useAuthStore();
+  const { session, isHydrated, logout } = useAuthStore();
   const { pushToast } = useCartUiStore();
   const [tab, setTab] = useState<AdminTab>("overview");
 
@@ -41,6 +51,12 @@ export default function AdminDashboardPage() {
     queryKey: ["admin-products"],
     queryFn: () => adminApi.getProducts(),
     enabled: isAdmin && (tab === "products" || tab === "overview"),
+  });
+
+  const { data: categories } = useQuery({
+    queryKey: ["admin-categories"],
+    queryFn: () => adminApi.getCategories(),
+    enabled: isAdmin && tab === "products",
   });
 
   const { data: inventory } = useQuery({
@@ -98,6 +114,12 @@ export default function AdminDashboardPage() {
   const [couponType, setCouponType] = useState("Percentage");
   const [couponValue, setCouponValue] = useState(10);
   const [couponMin, setCouponMin] = useState(499);
+
+  // Product modal state
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<AdminProductRecord | null>(null);
+  const [togglingProductId, setTogglingProductId] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   // Settings edits
   const [settingEdits, setSettingEdits] = useState<Record<string, string>>({});
@@ -197,22 +219,51 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleLogout = async () => {
+    await logout();
+    qc.invalidateQueries({ queryKey: ["cart"] });
+    qc.invalidateQueries({ queryKey: ["wishlist"] });
+    pushToast("Signed out", "You have been logged out of Admin.");
+    router.push("/login");
+  };
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 pb-24 sm:px-6 lg:px-8 lg:pb-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5DFD2] pb-5">
         <div>
           <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#71843C]">
             Moksha Harvest Management Console
           </span>
           <h1 className="font-editorial text-3xl font-bold text-[#0B3825]">Admin Dashboard</h1>
+          <p className="mt-0.5 text-xs text-[#68736B]">{session.email}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => adminApi.downloadSalesCsv()}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#0B3825] bg-[#FCF9F2] px-4 py-2 text-xs font-semibold text-[#0B3825] hover:bg-[#0B3825]/5"
-        >
-          <Download className="h-4 w-4" /> Export Sales CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={exportingCsv}
+            onClick={async () => {
+              setExportingCsv(true);
+              try {
+                await adminApi.downloadSalesCsv();
+                pushToast("Export ready", "Sales CSV download started.");
+              } catch (err) {
+                pushToast("Export failed", (err as Error).message, "error");
+              } finally {
+                setExportingCsv(false);
+              }
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#0B3825] bg-[#FCF9F2] px-4 py-2 text-xs font-semibold text-[#0B3825] hover:bg-[#0B3825]/5 disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" /> {exportingCsv ? "Exporting..." : "Export Sales CSV"}
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#801D35]/40 bg-white px-4 py-2 text-xs font-semibold text-[#801D35] hover:bg-[#FDF2F4]"
+          >
+            <LogOut className="h-4 w-4" /> Logout
+          </button>
+        </div>
       </div>
 
       {/* Navigation Tabs */}
@@ -312,55 +363,110 @@ export default function AdminDashboardPage() {
 
       {/* PRODUCTS */}
       {tab === "products" && (
-        <div className="mt-6 overflow-x-auto rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2]">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#E5DFD2] bg-[#F8F3E7] text-xs uppercase text-[#68736B]">
-              <tr>
-                <th className="p-4">Product</th>
-                <th className="p-4">Category</th>
-                <th className="p-4">Variants &amp; Stock</th>
-                <th className="p-4">Compliance</th>
-                <th className="p-4">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5DFD2]">
-              {(products ?? []).map((p: {
-                id: string;
-                name: string;
-                slug: string;
-                categoryName: string;
-                isActive: boolean;
-                isFeatured: boolean;
-                complianceReviewStatus: string;
-                variants: Array<{ id: string; variantLabel: string; sellingPrice: number; availableStock: number }>;
-              }) => (
-                <tr key={p.id}>
-                  <td className="p-4 font-semibold text-[#0B3825]">{p.name}</td>
-                  <td className="p-4 text-xs text-[#68736B]">{p.categoryName}</td>
-                  <td className="p-4 text-xs">
-                    {p.variants.map((v) => (
-                      <div key={v.id}>
-                        {v.variantLabel}: {formatInr(v.sellingPrice)} ({v.availableStock} left)
-                      </div>
-                    ))}
-                  </td>
-                  <td className="p-4 text-xs">{p.complianceReviewStatus}</td>
-                  <td className="p-4 text-xs">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await adminApi.toggleProductStatus(p.id, !p.isActive, p.isFeatured);
-                        qc.invalidateQueries({ queryKey: ["admin-products"] });
-                      }}
-                      className={`rounded-lg px-3 py-1 font-semibold ${p.isActive ? "bg-[#0B3825] text-[#F8F3E7]" : "bg-[#E5DFD2] text-[#202B23]"}`}
-                    >
-                      {p.isActive ? "Published" : "Unpublished"}
-                    </button>
-                  </td>
+        <div className="mt-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-editorial text-xl font-bold text-[#0B3825]">
+                Catalogue Products ({products?.length ?? 0})
+              </h2>
+              <p className="text-xs text-[#68736B]">
+                Add new products, upload packaging images, edit variants &amp; pricing, or publish/unpublish items.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setProductModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0B3825] px-4 py-2.5 text-xs font-semibold text-[#F8F3E7] hover:bg-[#07281A] sm:text-sm"
+            >
+              <Plus className="h-4 w-4" /> Add Product
+            </button>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2]">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[#E5DFD2] bg-[#F8F3E7] text-xs uppercase text-[#68736B]">
+                <tr>
+                  <th className="p-4">Product</th>
+                  <th className="p-4">Category</th>
+                  <th className="p-4">Variants &amp; Stock</th>
+                  <th className="p-4">Compliance</th>
+                  <th className="p-4">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#E5DFD2]">
+                {(products ?? []).map((p: AdminProductRecord & { categoryName: string }) => (
+                  <tr key={p.id}>
+                    <td className="p-4 font-semibold text-[#0B3825]">{p.name}</td>
+                    <td className="p-4 text-xs text-[#68736B]">{p.categoryName}</td>
+                    <td className="p-4 text-xs">
+                      {p.variants.map((v) => (
+                        <div key={v.id ?? v.sku}>
+                          {v.variantLabel}: {formatInr(v.sellingPrice)} ({v.availableStock ?? 0} left)
+                        </div>
+                      ))}
+                    </td>
+                    <td className="p-4 text-xs">{formatLabel(p.complianceReviewStatus)}</td>
+                    <td className="p-4 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProduct(p);
+                            setProductModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#0B3825] bg-white px-2.5 py-1 font-semibold text-[#0B3825] hover:bg-[#0B3825]/5"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={togglingProductId === p.id}
+                          onClick={async () => {
+                            setTogglingProductId(p.id);
+                            try {
+                              await adminApi.toggleProductStatus(p.id, !p.isActive, p.isFeatured);
+                              pushToast(
+                                p.isActive ? "Product unpublished" : "Product published",
+                                p.name
+                              );
+                              qc.invalidateQueries({ queryKey: ["admin-products"] });
+                              qc.invalidateQueries({ queryKey: ["admin-dashboard"] });
+                              qc.invalidateQueries({ queryKey: ["products"] });
+                            } catch (err) {
+                              pushToast("Update failed", (err as Error).message, "error");
+                            } finally {
+                              setTogglingProductId(null);
+                            }
+                          }}
+                          className={`rounded-lg px-3 py-1 font-semibold disabled:opacity-60 ${
+                            p.isActive ? "bg-[#0B3825] text-[#F8F3E7]" : "bg-[#E5DFD2] text-[#202B23]"
+                          }`}
+                        >
+                          {p.isActive ? "Published" : "Unpublished"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ProductFormModal
+            open={productModalOpen}
+            categories={categories ?? []}
+            editingProduct={editingProduct}
+            onClose={() => setProductModalOpen(false)}
+            onSaved={() => {
+              qc.invalidateQueries({ queryKey: ["admin-products"] });
+              qc.invalidateQueries({ queryKey: ["admin-dashboard"] });
+              qc.invalidateQueries({ queryKey: ["admin-inventory"] });
+              qc.invalidateQueries({ queryKey: ["products"] });
+            }}
+          />
         </div>
       )}
 
@@ -437,6 +543,8 @@ export default function AdminDashboardPage() {
                     onClick={() => {
                       setEditingOrderId(editingOrderId === o.id ? null : o.id);
                       setOrderNextStatus(o.orderStatus);
+                      setCourierName("");
+                      setTrackingNumber("");
                     }}
                     className="rounded-lg bg-[#0B3825] px-3 py-1.5 text-xs font-semibold text-[#F8F3E7]"
                   >

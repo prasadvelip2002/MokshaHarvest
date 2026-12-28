@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Filter, Search, SlidersHorizontal, X } from "lucide-react";
 import { storefrontApi } from "@/services/storefrontService";
+import { useCategories } from "@/hooks/useCartWishlist";
 import { ProductCard } from "@/components/shop/ProductCard";
+
+const emptySubscribe = () => () => {};
 
 const WEIGHT_FILTERS = ["100g", "250g", "500g"];
 const PACKAGING_FILTERS = [
@@ -28,12 +31,15 @@ export function ShopCatalogueClient({ initialCategorySlug }: { initialCategorySl
   const [page, setPage] = useState(1);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const { data: categories } = useQuery({
-    queryKey: ["categories"],
-    queryFn: () => storefrontApi.getCategories(),
-  });
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
-  const { data, isLoading } = useQuery({
+  const { data: rawCategories } = useCategories();
+
+  const { data: rawData, isLoading: rawLoading } = useQuery({
     queryKey: [
       "products",
       { search, categorySlug, minPrice, maxPrice, inStockOnly, weightLabel, packagingType, sortBy, page },
@@ -52,6 +58,11 @@ export function ShopCatalogueClient({ initialCategorySlug }: { initialCategorySl
         pageSize: 12,
       }),
   });
+
+  // Prevent React hydration mismatch when shared QueryClient resolves inside a Suspense boundary
+  const categories = isHydrated ? rawCategories : undefined;
+  const data = isHydrated ? rawData : undefined;
+  const isLoading = !isHydrated || rawLoading;
 
   const clearAll = () => {
     setSearch("");
@@ -259,7 +270,7 @@ export function ShopCatalogueClient({ initialCategorySlug }: { initialCategorySl
           </button>
 
           <span className="text-xs font-medium text-[#68736B]">
-            {data?.totalCount ?? 0} results
+            {isLoading ? "Loading..." : `${data?.totalCount ?? 0} results`}
           </span>
 
           <select

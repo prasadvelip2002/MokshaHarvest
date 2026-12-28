@@ -19,17 +19,20 @@ public class AdminController : BaseApiController
     private readonly IPaymentGatewayService _paymentGateway;
     private readonly IWhatsAppService _whatsApp;
     private readonly IFileStorageService _storage;
+    private readonly ICatalogueCacheInvalidator _cacheInvalidator;
 
     public AdminController(
         IAppDbContext db,
         IPaymentGatewayService paymentGateway,
         IWhatsAppService whatsApp,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        ICatalogueCacheInvalidator cacheInvalidator)
     {
         _db = db;
         _paymentGateway = paymentGateway;
         _whatsApp = whatsApp;
         _storage = storage;
+        _cacheInvalidator = cacheInvalidator;
     }
 
     [HttpGet("dashboard")]
@@ -106,6 +109,7 @@ public class AdminController : BaseApiController
     public async Task<ActionResult<ApiResponse<IReadOnlyList<object>>>> GetAdminProducts(CancellationToken ct)
     {
         var products = await _db.Products.AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Category)
             .Include(p => p.Images)
             .Include(p => p.Variants).ThenInclude(v => v.Inventory)
@@ -116,21 +120,47 @@ public class AdminController : BaseApiController
                 p.Id,
                 p.Name,
                 p.Slug,
+                p.ShortDescription,
+                p.Description,
+                p.HowToUse,
+                p.StorageInstructions,
+                p.ShelfLife,
+                p.ManufacturerDetails,
                 CategoryName = p.Category.Name,
                 p.CategoryId,
+                p.IsVegetarian,
                 p.IsActive,
                 p.IsDraft,
                 p.IsFeatured,
                 p.IsBestSeller,
+                p.MetaTitle,
+                p.MetaDescription,
                 p.ComplianceReviewStatus,
-                PrimaryImage = p.Images.OrderByDescending(i => i.IsPrimary).Select(i => i.ImageUrl).FirstOrDefault(),
-                Variants = p.Variants.Where(v => !v.IsDeleted).Select(v => new
+                p.ComplianceNotes,
+                PrimaryImage = p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder).Select(i => i.ImageUrl).FirstOrDefault(),
+                Images = p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder).Select(i => new
+                {
+                    i.Id,
+                    i.ImageUrl,
+                    i.AltText,
+                    ImageType = i.ImageType.ToString(),
+                    i.IsPrimary,
+                    i.DisplayOrder,
+                    i.IsClientApproved
+                }),
+                Variants = p.Variants.Where(v => !v.IsDeleted).OrderBy(v => v.DisplayOrder).ThenBy(v => v.SellingPrice).Select(v => new
                 {
                     v.Id,
                     v.Sku,
+                    v.Weight,
+                    WeightUnit = v.WeightUnit.ToString(),
                     v.VariantLabel,
+                    PackagingType = v.PackagingType.ToString(),
                     v.Mrp,
                     v.SellingPrice,
+                    v.TaxRatePercent,
+                    v.HsnCode,
+                    v.ImageUrl,
                     v.IsDemoPrice,
                     AvailableStock = v.Inventory != null ? v.Inventory.AvailableStock : 0,
                     ReservedStock = v.Inventory != null ? v.Inventory.ReservedStock : 0,
@@ -173,6 +203,7 @@ public class AdminController : BaseApiController
             ComplianceNotes = dto.ComplianceNotes
         };
 
+        var variantOrder = 1;
         foreach (var v in dto.Variants)
         {
             product.Variants.Add(new ProductVariant
@@ -180,7 +211,7 @@ public class AdminController : BaseApiController
                 Sku = v.Sku.Trim(),
                 Weight = v.Weight,
                 WeightUnit = Enum.TryParse<WeightUnit>(v.WeightUnit, true, out var wu) ? wu : WeightUnit.G,
-                VariantLabel = v.VariantLabel,
+                VariantLabel = v.VariantLabel.Trim(),
                 PackagingType = Enum.TryParse<PackagingType>(v.PackagingType, true, out var pt) ? pt : PackagingType.StandUpPouch,
                 Mrp = v.Mrp,
                 SellingPrice = v.SellingPrice,
@@ -188,10 +219,29 @@ public class AdminController : BaseApiController
                 HsnCode = v.HsnCode,
                 ImageUrl = v.ImageUrl,
                 IsActive = v.IsActive,
+                DisplayOrder = variantOrder++,
                 LowStockThreshold = v.LowStockThreshold,
                 IsDemoPrice = v.IsDemoPrice,
-                Inventory = new Inventory { AvailableStock = v.InitialStock }
+                Inventory = new Inventory { AvailableStock = Math.Max(0, v.InitialStock) }
             });
+        }
+
+        if (dto.Images is not null)
+        {
+            var imgOrder = 1;
+            foreach (var img in dto.Images.Where(i => !string.IsNullOrWhiteSpace(i.ImageUrl)))
+            {
+                product.Images.Add(new ProductImage
+                {
+                    ImageUrl = img.ImageUrl.Trim(),
+                    AltText = string.IsNullOrWhiteSpace(img.AltText) ? product.Name : img.AltText.Trim(),
+                    ImageType = Enum.TryParse<ProductImageType>(img.ImageType, true, out var it) ? it : ProductImageType.FrontPackaging,
+                    IsPrimary = img.IsPrimary || imgOrder == 1,
+                    DisplayOrder = img.DisplayOrder > 0 ? img.DisplayOrder : imgOrder,
+                    IsClientApproved = img.IsClientApproved
+                });
+                imgOrder++;
+            }
         }
 
         foreach (var i in dto.Ingredients)
@@ -204,8 +254,121 @@ public class AdminController : BaseApiController
         _db.Products.Add(product);
         await RecordAuditAsync("CreateProduct", "Product", product.Id.ToString(), null, dto.Name, ct);
         await _db.SaveChangesAsync(ct);
+        await _cacheInvalidator.InvalidateProductAsync(product.Slug, ct);
 
         return Ok(ApiResponse<object>.Ok(new { product.Id, product.Slug }, "Product created."));
+    }
+
+    [Authorize(Roles = "Admin,SuperAdmin")]
+    [HttpPut("products/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<object>>> UpdateProduct(Guid id, [FromBody] AdminUpsertProductDto dto, CancellationToken ct)
+    {
+        var product = await _db.Products
+            .Include(p => p.Variants).ThenInclude(v => v.Inventory)
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted, ct)
+            ?? throw new NotFoundException("Product not found.");
+
+        var slug = dto.Slug.Trim().ToLowerInvariant();
+        if (await _db.Products.AnyAsync(p => p.Slug == slug && p.Id != id, ct))
+            throw new ConflictException($"Product slug '{slug}' already exists.");
+
+        var oldSlug = product.Slug;
+        product.CategoryId = dto.CategoryId;
+        product.Name = dto.Name.Trim();
+        product.Slug = slug;
+        product.ShortDescription = dto.ShortDescription.Trim();
+        product.Description = dto.Description.Trim();
+        product.HowToUse = dto.HowToUse;
+        product.StorageInstructions = dto.StorageInstructions;
+        product.ShelfLife = dto.ShelfLife;
+        product.ManufacturerDetails = dto.ManufacturerDetails;
+        product.IsVegetarian = dto.IsVegetarian;
+        product.IsFeatured = dto.IsFeatured;
+        product.IsBestSeller = dto.IsBestSeller;
+        product.IsActive = dto.IsActive;
+        product.IsDraft = dto.IsDraft;
+        product.MetaTitle = dto.MetaTitle;
+        product.MetaDescription = dto.MetaDescription;
+        product.ComplianceReviewStatus = dto.ComplianceReviewStatus;
+        product.ComplianceNotes = dto.ComplianceNotes;
+        product.UpdatedAtUtc = DateTime.UtcNow;
+
+        var variantOrder = 1;
+        foreach (var v in dto.Variants)
+        {
+            var existingVar = v.Id.HasValue
+                ? product.Variants.FirstOrDefault(x => x.Id == v.Id.Value && !x.IsDeleted)
+                : null;
+
+            if (existingVar is not null)
+            {
+                existingVar.Sku = v.Sku.Trim();
+                existingVar.Weight = v.Weight;
+                existingVar.WeightUnit = Enum.TryParse<WeightUnit>(v.WeightUnit, true, out var wu) ? wu : existingVar.WeightUnit;
+                existingVar.VariantLabel = v.VariantLabel.Trim();
+                existingVar.PackagingType = Enum.TryParse<PackagingType>(v.PackagingType, true, out var pt) ? pt : existingVar.PackagingType;
+                existingVar.Mrp = v.Mrp;
+                existingVar.SellingPrice = v.SellingPrice;
+                existingVar.TaxRatePercent = v.TaxRatePercent;
+                existingVar.HsnCode = v.HsnCode;
+                existingVar.ImageUrl = v.ImageUrl;
+                existingVar.IsActive = v.IsActive;
+                existingVar.DisplayOrder = variantOrder++;
+                existingVar.LowStockThreshold = v.LowStockThreshold;
+                existingVar.IsDemoPrice = v.IsDemoPrice;
+            }
+            else
+            {
+                product.Variants.Add(new ProductVariant
+                {
+                    ProductId = product.Id,
+                    Sku = v.Sku.Trim(),
+                    Weight = v.Weight,
+                    WeightUnit = Enum.TryParse<WeightUnit>(v.WeightUnit, true, out var wu) ? wu : WeightUnit.G,
+                    VariantLabel = v.VariantLabel.Trim(),
+                    PackagingType = Enum.TryParse<PackagingType>(v.PackagingType, true, out var pt) ? pt : PackagingType.StandUpPouch,
+                    Mrp = v.Mrp,
+                    SellingPrice = v.SellingPrice,
+                    TaxRatePercent = v.TaxRatePercent,
+                    HsnCode = v.HsnCode,
+                    ImageUrl = v.ImageUrl,
+                    IsActive = v.IsActive,
+                    DisplayOrder = variantOrder++,
+                    LowStockThreshold = v.LowStockThreshold,
+                    IsDemoPrice = v.IsDemoPrice,
+                    Inventory = new Inventory { AvailableStock = Math.Max(0, v.InitialStock) }
+                });
+            }
+        }
+
+        if (dto.Images is not null)
+        {
+            _db.ProductImages.RemoveRange(product.Images);
+            var imgOrder = 1;
+            foreach (var img in dto.Images.Where(i => !string.IsNullOrWhiteSpace(i.ImageUrl)))
+            {
+                product.Images.Add(new ProductImage
+                {
+                    ProductId = product.Id,
+                    ImageUrl = img.ImageUrl.Trim(),
+                    AltText = string.IsNullOrWhiteSpace(img.AltText) ? product.Name : img.AltText.Trim(),
+                    ImageType = Enum.TryParse<ProductImageType>(img.ImageType, true, out var it) ? it : ProductImageType.FrontPackaging,
+                    IsPrimary = img.IsPrimary || imgOrder == 1,
+                    DisplayOrder = img.DisplayOrder > 0 ? img.DisplayOrder : imgOrder,
+                    IsClientApproved = img.IsClientApproved
+                });
+                imgOrder++;
+            }
+        }
+
+        await RecordAuditAsync("UpdateProduct", "Product", product.Id.ToString(), oldSlug, dto.Name, ct);
+        await _db.SaveChangesAsync(ct);
+        await _cacheInvalidator.InvalidateProductAsync(oldSlug, ct);
+        if (!string.Equals(oldSlug, slug, StringComparison.OrdinalIgnoreCase))
+            await _cacheInvalidator.InvalidateProductAsync(slug, ct);
+
+        return Ok(ApiResponse<object>.Ok(new { product.Id, product.Slug }, "Product updated."));
     }
 
     [Authorize(Roles = "Admin,SuperAdmin")]
@@ -219,6 +382,7 @@ public class AdminController : BaseApiController
         product.UpdatedAtUtc = DateTime.UtcNow;
         await RecordAuditAsync("UpdateProductStatus", "Product", id.ToString(), null, $"IsActive={isActive}", ct);
         await _db.SaveChangesAsync(ct);
+        await _cacheInvalidator.InvalidateProductAsync(product.Slug, ct);
         return Ok(ApiResponse<string>.Ok("updated", "Product status updated."));
     }
 
@@ -329,6 +493,7 @@ public class AdminController : BaseApiController
 
         await RecordAuditAsync("AdjustInventory", "Inventory", inv.Id.ToString(), null, $"{txType}: {dto.QuantityDelta}", ct);
         await _db.SaveChangesAsync(ct);
+        await _cacheInvalidator.InvalidateAllAsync(ct);
 
         return Ok(ApiResponse<string>.Ok("adjusted", "Inventory updated."));
     }
@@ -588,6 +753,7 @@ public class AdminController : BaseApiController
         }
         await RecordAuditAsync("UpdateStoreSettings", "StoreSetting", "Bulk", null, $"{updates.Count} keys updated", ct);
         await _db.SaveChangesAsync(ct);
+        await _cacheInvalidator.InvalidateSettingsAsync(ct);
         return Ok(ApiResponse<string>.Ok("saved", "Store settings updated."));
     }
 

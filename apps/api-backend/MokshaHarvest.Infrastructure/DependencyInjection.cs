@@ -48,6 +48,7 @@ public static class DependencyInjection
         .AddDefaultTokenProviders();
 
         services.AddScoped<ITokenService, TokenService>();
+        services.AddHttpClient<IGoogleAuthService, GoogleAuthService>();
         services.AddHttpClient<IPaymentGatewayService, RazorpayPaymentGatewayService>();
         services.AddHttpClient<IWhatsAppService, WhatsAppCloudService>();
         services.AddScoped<IEmailService, SmtpEmailService>();

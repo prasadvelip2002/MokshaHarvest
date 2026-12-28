@@ -22,11 +22,13 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { storefrontApi } from "@/services/storefrontService";
+import { ApiError } from "@/lib/api";
 import { useCartActions, usePublicSettings, useWishlist } from "@/hooks/useCartWishlist";
 import { useCartUiStore } from "@/stores/useCartUiStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { ProductCard } from "@/components/shop/ProductCard";
 import { buildWhatsAppLink, formatInr, formatPackagingLabel } from "@/lib/utils";
+import type { PagedResult, ProductDetail, ProductSummary } from "@/types";
 
 export default function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -38,9 +40,62 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   const { pushToast } = useCartUiStore();
   const { session } = useAuthStore();
 
-  const { data: product, isLoading, error } = useQuery({
+  const {
+    data: product,
+    isLoading,
+    isPlaceholderData,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["product", slug],
     queryFn: () => storefrontApi.getProductBySlug(slug),
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    placeholderData: (): ProductDetail | undefined => {
+      // Render instantly from any already-cached product list while full details load
+      const lists = qc.getQueriesData<PagedResult<ProductSummary>>({ queryKey: ["products"] });
+      for (const [, list] of lists) {
+        const match = list?.items?.find((p) => p.slug.toLowerCase() === slug.toLowerCase());
+        if (match) {
+          return {
+            id: match.id,
+            categoryId: "",
+            categoryName: match.categoryName,
+            categorySlug: match.categorySlug,
+            name: match.name,
+            slug: match.slug,
+            shortDescription: match.shortDescription,
+            description: match.shortDescription,
+            countryOfOrigin: "India",
+            isVegetarian: match.isVegetarian,
+            isFeatured: match.isFeatured,
+            isBestSeller: match.isBestSeller,
+            averageRating: match.averageRating,
+            reviewCount: match.reviewCount,
+            complianceReviewStatus: "Pending",
+            variants: match.variants,
+            images: [
+              {
+                id: "preview",
+                imageUrl: match.primaryImageUrl,
+                altText: match.name,
+                imageType: "FrontPackaging",
+                isPrimary: true,
+                displayOrder: 1,
+                isClientApproved: true,
+              },
+            ],
+            ingredients: [],
+            nutritionFacts: [],
+            allergens: [],
+            reviews: [],
+            relatedProducts: [],
+          };
+        }
+      }
+      return undefined;
+    },
   });
 
   const [selectedVariantId, setSelectedVariantId] = useState("");
@@ -49,6 +104,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   const [zoomed, setZoomed] = useState(false);
 
   const [pinCode, setPinCode] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
   const [pinResult, setPinResult] = useState<{
     isServiceable: boolean;
     message: string;
@@ -77,6 +133,38 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   }
 
   if (error || !product) {
+    const status = error instanceof ApiError ? error.status : undefined;
+    const isNotFound = status === 404 || (!error && !product);
+
+    if (!isNotFound) {
+      return (
+        <div className="mx-auto max-w-3xl px-4 py-20 text-center">
+          <h1 className="font-editorial text-3xl font-bold text-[#0B3825]">
+            Temporarily Busy
+          </h1>
+          <p className="mt-2 text-sm text-[#68736B]">
+            A lot of shoppers are viewing this product right now or the connection timed out. Please try again.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="rounded-xl bg-[#0B3825] px-6 py-3 text-sm font-semibold text-[#F8F3E7] hover:bg-[#07281A] disabled:opacity-60"
+            >
+              {isFetching ? "Retrying..." : "Try Again"}
+            </button>
+            <Link
+              href="/shop"
+              className="rounded-xl border border-[#0B3825] px-6 py-3 text-sm font-semibold text-[#0B3825] hover:bg-[#0B3825]/5"
+            >
+              Browse All Products
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="mx-auto max-w-3xl px-4 py-20 text-center">
         <h1 className="font-editorial text-3xl font-bold text-[#0B3825]">Product Not Found</h1>
@@ -104,25 +192,35 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
 
   const handleBuyNow = async () => {
     if (!selectedVariant) return;
-    await addToCart.mutateAsync({ variantId: selectedVariant.id, quantity, silentOpen: true });
-    router.push("/checkout");
+    try {
+      await addToCart.mutateAsync({ variantId: selectedVariant.id, quantity, silentOpen: true });
+      router.push("/checkout");
+    } catch {
+      // error toast already displayed by mutation onError
+    }
   };
 
   const handleCheckPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^[1-9][0-9]{5}$/.test(pinCode.trim())) {
+    const cleaned = pinCode.trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleaned)) {
+      setPinResult(null);
+      setPinError("Enter a valid 6-digit Indian PIN code.");
       pushToast("Invalid PIN code", "Enter a valid 6-digit Indian PIN code.", "error");
       return;
     }
+    setPinError(null);
     setCheckingPin(true);
     try {
       const res = await storefrontApi.checkShipping(
-        pinCode.trim(),
+        cleaned,
         undefined,
         (selectedVariant?.sellingPrice ?? 0) * quantity
       );
       setPinResult(res);
     } catch (err) {
+      setPinResult(null);
+      setPinError((err as Error).message);
       pushToast("Check failed", (err as Error).message, "error");
     } finally {
       setCheckingPin(false);
@@ -186,7 +284,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 pb-24 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6 lg:px-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }}
@@ -212,6 +310,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               alt={activeImage.altText}
               fill
               priority
+              unoptimized={activeImage.imageUrl.toLowerCase().endsWith(".svg")}
               className={`object-cover transition duration-500 ${zoomed ? "scale-150 cursor-zoom-out" : "cursor-zoom-in"}`}
               onClick={() => setZoomed((z) => !z)}
             />
@@ -244,7 +343,13 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                     idx === activeImageIdx ? "border-[#0B3825]" : "border-[#E5DFD2]"
                   }`}
                 >
-                  <Image src={img.imageUrl} alt={img.altText} fill className="object-cover" />
+                  <Image
+                    src={img.imageUrl}
+                    alt={img.altText}
+                    fill
+                    unoptimized={img.imageUrl.toLowerCase().endsWith(".svg")}
+                    className="object-cover"
+                  />
                 </button>
               ))}
             </div>
@@ -435,9 +540,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               <input
                 type="text"
                 maxLength={6}
-                placeholder="Enter 6-digit PIN code (e.g. 560001)"
+                placeholder="Enter 6-digit PIN (e.g. 560001)"
                 value={pinCode}
-                onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => {
+                  setPinCode(e.target.value.replace(/\D/g, ""));
+                  if (pinError) setPinError(null);
+                }}
                 className="flex-1 rounded-lg border border-[#E5DFD2] bg-white px-3 py-2 text-sm outline-none focus:border-[#0B3825]"
               />
               <button
@@ -448,6 +556,11 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 {checkingPin ? "Checking..." : "Check"}
               </button>
             </form>
+            {pinError && (
+              <p role="alert" className="mt-2 text-xs font-semibold text-[#801D35]">
+                {pinError}
+              </p>
+            )}
             {pinResult && (
               <div className="mt-2.5 flex items-start gap-2 text-xs">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#71843C]" />
@@ -494,9 +607,16 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
             <div className="flex items-center gap-2">
               <Leaf className="h-5 w-5 text-[#71843C]" />
               <h2 className="font-editorial text-2xl font-bold text-[#0B3825]">
-                Ingredients ({product.ingredients.length})
+                Ingredients{isPlaceholderData ? "" : ` (${product.ingredients.length})`}
               </h2>
             </div>
+            {isPlaceholderData ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <span key={i} className="h-8 w-24 animate-pulse rounded-lg bg-[#E5DFD2]/60" />
+                ))}
+              </div>
+            ) : (
             <div className="mt-4 flex flex-wrap gap-2">
               {product.ingredients.map((ing) => (
                 <span
@@ -508,6 +628,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 </span>
               ))}
             </div>
+            )}
 
             {product.allergens.length > 0 && (
               <div className="mt-5 rounded-xl border border-[#801D35]/30 bg-[#FDF2F4] p-4">
@@ -581,7 +702,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           {/* Customer Reviews */}
           <div className="rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-6">
             <h2 className="font-editorial text-xl font-bold text-[#0B3825]">Customer Reviews</h2>
-            {product.reviews.length === 0 ? (
+            {isPlaceholderData ? (
+              <div className="mt-4 space-y-3">
+                <div className="h-12 animate-pulse rounded-lg bg-[#E5DFD2]/60" />
+                <div className="h-12 animate-pulse rounded-lg bg-[#E5DFD2]/60" />
+              </div>
+            ) : product.reviews.length === 0 ? (
               <p className="mt-2 text-sm text-[#68736B]">
                 No verified reviews yet for {product.name}. Be the first to review after purchasing!
               </p>

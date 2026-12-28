@@ -20,6 +20,19 @@ export const adminApi = {
     const res = await apiClient.post("/admin/products", payload);
     return res.data;
   },
+  async updateProduct(id: string, payload: unknown) {
+    const res = await apiClient.put(`/admin/products/${id}`, payload);
+    return res.data;
+  },
+  async uploadImage(file: File, folder = "products"): Promise<string> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await apiClient.post<ApiResponse<string>>("/admin/uploads/image", formData, {
+      params: { folder },
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res.data.data;
+  },
   async getCategories() {
     const res = await apiClient.get("/admin/categories");
     return res.data.data;

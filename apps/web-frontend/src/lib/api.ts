@@ -4,13 +4,41 @@ import { getOrCreateGuestToken } from "@/lib/utils";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5050";
 
+export class ApiError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export const apiClient = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
   withCredentials: true,
+  timeout: 15000,
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+
+/**
+ * Coalesces identical concurrent GET requests in the browser (e.g. StrictMode double
+ * mounts, rapid double-clicks, or multiple components requesting the same catalogue data)
+ * so only one network request hits the backend.
+ */
+export function dedupeGet<T>(key: string, factory: () => Promise<T>): Promise<T> {
+  const existing = inFlightGetRequests.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+
+  const promise = factory().finally(() => {
+    inFlightGetRequests.delete(key);
+  });
+  inFlightGetRequests.set(key, promise);
+  return promise;
+}
 
 let accessTokenMemory: string | null = null;
 
@@ -58,6 +86,6 @@ apiClient.interceptors.response.use(
       error.response?.data?.message ||
       error.message ||
       "Request failed";
-    return Promise.reject(new Error(message));
+    return Promise.reject(new ApiError(message, error.response?.status));
   }
 );

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useCartUiStore } from "@/stores/useCartUiStore";
+import { ApiError } from "@/lib/api";
 import { CartDrawer } from "@/components/shop/CartDrawer";
 import { QuickViewModal } from "@/components/shop/QuickViewModal";
 import { FloatingWhatsApp } from "@/components/layout/FloatingWhatsApp";
@@ -14,7 +15,7 @@ function ToastViewport() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed right-4 top-20 z-50 flex w-80 max-w-[90vw] flex-col gap-2">
+    <div className="fixed bottom-24 left-4 z-50 flex w-80 max-w-[90vw] flex-col gap-2 md:bottom-6 md:left-6">
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -44,8 +45,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 60 * 1000,
+            staleTime: 2 * 60 * 1000,
+            gcTime: 10 * 60 * 1000,
             refetchOnWindowFocus: false,
+            retry: (failureCount, error) => {
+              const status = error instanceof ApiError ? error.status : undefined;
+              // Never retry deterministic client errors (400/401/403/404)
+              if (status && status >= 400 && status < 500 && status !== 429) {
+                return false;
+              }
+              return failureCount < 2;
+            },
+            // Exponential backoff with random jitter prevents retry storms under load
+            retryDelay: (attempt) =>
+              Math.min(1000 * 2 ** attempt, 6000) + Math.floor(Math.random() * 400),
           },
         },
       })

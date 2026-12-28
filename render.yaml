@@ -24,6 +24,8 @@ services:
         value: MokshaHarvestWeb
       - key: Cors__AllowedOrigins__0
         sync: false
+      - key: Google__ClientId
+        sync: false
       - key: Razorpay__KeyId
         sync: false
       - key: Razorpay__KeySecret

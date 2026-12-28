@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/api";
+import { apiClient, dedupeGet } from "@/lib/api";
 import { getOrCreateGuestToken } from "@/lib/utils";
 import type {
   Address,
@@ -17,29 +17,45 @@ import type {
 
 export const storefrontApi = {
   async getCategories(): Promise<Category[]> {
-    const res = await apiClient.get<ApiResponse<Category[]>>("/categories");
-    return res.data.data;
+    return dedupeGet("categories", async () => {
+      const res = await apiClient.get<ApiResponse<Category[]>>("/categories");
+      return res.data.data;
+    });
   },
 
   async getProducts(params: Record<string, string | number | boolean | undefined>): Promise<PagedResult<ProductSummary>> {
-    const res = await apiClient.get<ApiResponse<PagedResult<ProductSummary>>>("/products", { params });
-    return res.data.data;
+    const sortedEntries = Object.entries(params)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    const key = `products:${JSON.stringify(sortedEntries)}`;
+    return dedupeGet(key, async () => {
+      const res = await apiClient.get<ApiResponse<PagedResult<ProductSummary>>>("/products", { params });
+      return res.data.data;
+    });
   },
 
   async searchSuggestions(q: string): Promise<ProductSummary[]> {
-    if (!q.trim()) return [];
-    const res = await apiClient.get<ApiResponse<ProductSummary[]>>("/products/search", { params: { q } });
-    return res.data.data;
+    const trimmed = q.trim();
+    if (!trimmed) return [];
+    return dedupeGet(`search:${trimmed.toLowerCase()}`, async () => {
+      const res = await apiClient.get<ApiResponse<ProductSummary[]>>("/products/search", { params: { q: trimmed } });
+      return res.data.data;
+    });
   },
 
   async getProductBySlug(slug: string): Promise<ProductDetail> {
-    const res = await apiClient.get<ApiResponse<ProductDetail>>(`/products/${slug}`);
-    return res.data.data;
+    const normalized = slug.trim().toLowerCase();
+    return dedupeGet(`product:${normalized}`, async () => {
+      const res = await apiClient.get<ApiResponse<ProductDetail>>(`/products/${encodeURIComponent(normalized)}`);
+      return res.data.data;
+    });
   },
 
   async getPublicSettings(): Promise<PublicStoreSettings> {
-    const res = await apiClient.get<ApiResponse<PublicStoreSettings>>("/settings/public");
-    return res.data.data;
+    return dedupeGet("public-settings", async () => {
+      const res = await apiClient.get<ApiResponse<PublicStoreSettings>>("/settings/public");
+      return res.data.data;
+    });
   },
 
   async getCart(): Promise<Cart> {
@@ -175,6 +191,34 @@ export const storefrontApi = {
     return res.data.data;
   },
 
+  async getGoogleAuthConfig(): Promise<{ enabled: boolean; clientId: string | null }> {
+    const res = await apiClient.get<ApiResponse<{ enabled: boolean; clientId: string | null }>>("/auth/google-config");
+    return res.data.data;
+  },
+
+  async googleLogin(idToken: string): Promise<AuthSession> {
+    const res = await apiClient.post<ApiResponse<AuthSession>>("/auth/google", {
+      idToken,
+      guestToken: getOrCreateGuestToken(),
+    });
+    return res.data.data;
+  },
+
+  async requestPasswordResetOtp(email: string): Promise<{ status: string; emailConfigured: boolean; expiresInMinutes: number }> {
+    const res = await apiClient.post<ApiResponse<{ status: string; emailConfigured: boolean; expiresInMinutes: number }>>("/auth/forgot-password", { email });
+    return res.data.data;
+  },
+
+  async verifyPasswordResetOtp(email: string, otp: string): Promise<string> {
+    const res = await apiClient.post<ApiResponse<string>>("/auth/verify-reset-otp", { email, otp });
+    return res.data.message;
+  },
+
+  async resetPasswordWithOtp(email: string, otp: string, newPassword: string): Promise<string> {
+    const res = await apiClient.post<ApiResponse<string>>("/auth/reset-password-otp", { email, otp, newPassword });
+    return res.data.message;
+  },
+
   async register(payload: {
     fullName: string;
     email: string;
@@ -200,6 +244,15 @@ export const storefrontApi = {
       params: orderNumber ? { orderNumber } : undefined,
     });
     return res.data.data;
+  },
+
+  async getOrderInvoiceHtml(id: string, orderNumber?: string): Promise<string> {
+    const res = await apiClient.get<string>(`/orders/${id}/invoice`, {
+      params: orderNumber ? { orderNumber } : undefined,
+      responseType: "text",
+      transformResponse: [(data) => data],
+    });
+    return res.data;
   },
 
   async trackOrder(orderNumber: string, contact?: string): Promise<OrderDetail> {

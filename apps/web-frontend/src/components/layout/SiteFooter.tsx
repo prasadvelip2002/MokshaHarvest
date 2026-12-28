@@ -85,6 +85,7 @@ export function SiteFooter() {
               <li><Link href="/about" className="hover:text-[#C89B3C]">About Us</Link></li>
               <li><Link href="/contact" className="hover:text-[#C89B3C]">Contact Us</Link></li>
               <li><Link href="/bulk-orders" className="hover:text-[#C89B3C]">Bulk &amp; Wholesale Orders</Link></li>
+              <li><Link href="/orders" className="hover:text-[#C89B3C]">My Orders</Link></li>
               <li><Link href="/track-order" className="hover:text-[#C89B3C]">Track Your Order</Link></li>
               <li><Link href="/faq" className="hover:text-[#C89B3C]">FAQs</Link></li>
               <li><Link href="/account" className="hover:text-[#C89B3C]">My Account</Link></li>

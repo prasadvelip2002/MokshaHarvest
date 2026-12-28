@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { storefrontApi } from "@/services/storefrontService";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useCartUiStore } from "@/stores/useCartUiStore";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -45,22 +46,35 @@ export default function LoginPage() {
           Access your orders, saved addresses, and wishlist.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <div className="mt-6">
+          <GoogleSignInButton mode="signin" />
+          <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[#68736B]">
+            <span className="h-px flex-1 bg-[#E5DFD2]" />
+            <span>or continue with email</span>
+            <span className="h-px flex-1 bg-[#E5DFD2]" />
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold">Email Address</label>
+            <label htmlFor="login-email" className="mb-1 block text-xs font-semibold">Email Address</label>
             <input
+              id="login-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-[#E5DFD2] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0B3825]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold">Password</label>
+            <label htmlFor="login-password" className="mb-1 block text-xs font-semibold">Password</label>
             <input
+              id="login-password"
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-xl border border-[#E5DFD2] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0B3825]"

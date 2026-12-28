@@ -31,6 +31,19 @@ public class FileStorageService : IFileStorageService
         if (fileStream.Length is <= 0 or > MaxFileSizeBytes)
             throw new DomainException("Image size must be between 1 byte and 5 MB.", "invalid_file_size");
 
+        // Validate real image magic bytes (prevents spoofed Content-Type or disguised scripts/HTML)
+        var header = new byte[12];
+        var bytesRead = 0;
+        while (bytesRead < header.Length)
+        {
+            var read = await fileStream.ReadAsync(header.AsMemory(bytesRead, header.Length - bytesRead), ct);
+            if (read == 0) break;
+            bytesRead += read;
+        }
+
+        if (!HasValidImageSignature(ext, header.AsSpan(0, bytesRead)))
+            throw new DomainException("The uploaded file is not a valid JPG, PNG, or WebP image.", "invalid_file_signature");
+
         // Local safe upload fallback (Cloudinary integration hook ready via Cloudinary:CloudName/ApiKey/ApiSecret)
         var safeFolder = new string(folder.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
         if (string.IsNullOrWhiteSpace(safeFolder)) safeFolder = "uploads";
@@ -42,9 +55,28 @@ public class FileStorageService : IFileStorageService
         var fullPath = Path.Combine(uploadRoot, safeName);
 
         await using var fs = File.Create(fullPath);
+        await fs.WriteAsync(header.AsMemory(0, bytesRead), ct);
         await fileStream.CopyToAsync(fs, ct);
 
         return $"/uploads/{safeFolder}/{safeName}";
+    }
+
+    private static bool HasValidImageSignature(string ext, ReadOnlySpan<byte> header)
+    {
+        if (ext is ".jpg" or ".jpeg")
+            return header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
+
+        if (ext == ".png")
+            return header.Length >= 8 &&
+                   header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 &&
+                   header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A;
+
+        if (ext == ".webp")
+            return header.Length >= 12 &&
+                   header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F' &&
+                   header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
+
+        return false;
     }
 }
 

@@ -41,7 +41,7 @@ public class OrdersController : BaseApiController
     [HttpGet("track/{orderNumber}")]
     public async Task<ActionResult<ApiResponse<OrderDetailDto>>> TrackByOrderNumber(string orderNumber, [FromQuery] string? contact, CancellationToken ct)
     {
-        var detail = await _orders.TrackOrderByNumberAsync(orderNumber, contact, ct);
+        var detail = await _orders.TrackOrderByNumberAsync(orderNumber, contact, CurrentUserId, IsAdminUser, ct);
         return Ok(ApiResponse<OrderDetailDto>.Ok(detail));
     }
 
@@ -98,11 +98,11 @@ public class OrdersController : BaseApiController
         return Ok(ApiResponse<string>.Ok("requested", "Return request submitted for review."));
     }
 
-    [Authorize]
     [HttpGet("{id:guid}/invoice")]
-    public async Task<IActionResult> DownloadInvoice(Guid id, CancellationToken ct)
+    public async Task<IActionResult> DownloadInvoice(Guid id, [FromQuery] string? orderNumber, CancellationToken ct)
     {
-        var html = await _orders.GenerateInvoiceHtmlAsync(id, CurrentUserId, IsAdminUser, ct);
+        var html = await _orders.GenerateInvoiceHtmlAsync(id, CurrentUserId, IsAdminUser, orderNumber, ct);
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: https:;";
         return Content(html, "text/html; charset=utf-8");
     }
 }

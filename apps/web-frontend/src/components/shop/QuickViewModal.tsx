@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ShoppingBag, X } from "lucide-react";
@@ -9,29 +9,66 @@ import { useCartActions } from "@/hooks/useCartWishlist";
 import { formatInr, formatPackagingLabel } from "@/lib/utils";
 
 export function QuickViewModal() {
-  const { quickViewProduct, closeQuickView } = useCartUiStore();
-  const { addToCart } = useCartActions();
-  const [selectedVariantId, setSelectedVariantId] = useState("");
-
+  const { quickViewProduct, quickViewVariantId, closeQuickView } = useCartUiStore();
   if (!quickViewProduct) return null;
+
+  return (
+    <QuickViewModalInner
+      key={`${quickViewProduct.id}-${quickViewVariantId ?? ""}`}
+      quickViewProduct={quickViewProduct}
+      initialVariantId={quickViewVariantId}
+      closeQuickView={closeQuickView}
+    />
+  );
+}
+
+function QuickViewModalInner({
+  quickViewProduct,
+  initialVariantId,
+  closeQuickView,
+}: {
+  quickViewProduct: NonNullable<ReturnType<typeof useCartUiStore.getState>["quickViewProduct"]>;
+  initialVariantId: string | null;
+  closeQuickView: () => void;
+}) {
+  const { addToCart } = useCartActions();
+  const [selectedVariantId, setSelectedVariantId] = useState(
+    initialVariantId ?? quickViewProduct.variants[0]?.id ?? ""
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeQuickView();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeQuickView]);
 
   const variant =
     quickViewProduct.variants.find((v) => v.id === selectedVariantId) ??
     quickViewProduct.variants[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#202B23]/55 p-4 backdrop-blur-xs">
-      <div className="relative grid w-full max-w-2xl overflow-hidden rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] shadow-2xl md:grid-cols-2">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#202B23]/55 p-3 backdrop-blur-xs sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Quick view ${quickViewProduct.name}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeQuickView();
+      }}
+    >
+      <div className="relative grid max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] shadow-2xl md:grid-cols-2">
         <button
           type="button"
           onClick={closeQuickView}
           aria-label="Close quick view"
-          className="absolute right-3 top-3 z-10 rounded-full bg-white/90 p-1.5 text-[#202B23] shadow-sm hover:bg-white"
+          className="absolute right-3 top-3 z-10 rounded-full bg-white/95 p-1.5 text-[#202B23] shadow-sm hover:bg-white"
         >
           <X className="h-5 w-5" />
         </button>
 
-        <div className="relative aspect-square bg-[#F8F3E7]">
+        <div className="relative aspect-square max-h-72 w-full bg-[#F8F3E7] md:max-h-none">
           <Image
             src={quickViewProduct.primaryImageUrl}
             alt={quickViewProduct.name}
@@ -40,7 +77,7 @@ export function QuickViewModal() {
           />
         </div>
 
-        <div className="flex flex-col p-6">
+        <div className="flex flex-col p-5 sm:p-6">
           <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#71843C]">
             {quickViewProduct.categoryName}
           </span>
@@ -103,8 +140,12 @@ export function QuickViewModal() {
                 disabled={!variant?.isInStock || addToCart.isPending}
                 onClick={async () => {
                   if (!variant) return;
-                  await addToCart.mutateAsync({ variantId: variant.id, quantity: 1 });
-                  closeQuickView();
+                  try {
+                    await addToCart.mutateAsync({ variantId: variant.id, quantity: 1 });
+                    closeQuickView();
+                  } catch {
+                    // error toast already displayed by mutation onError
+                  }
                 }}
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0B3825] px-4 py-3 text-sm font-semibold text-[#F8F3E7] hover:bg-[#07281A] disabled:bg-[#E5DFD2] disabled:text-[#68736B]"
               >
@@ -116,7 +157,7 @@ export function QuickViewModal() {
                 onClick={closeQuickView}
                 className="inline-flex items-center justify-center rounded-lg border border-[#E5DFD2] px-4 py-2 text-xs font-semibold text-[#202B23] hover:border-[#0B3825]"
               >
-                View Full Product Details & Ingredients
+                View Full Product Details &amp; Ingredients
               </Link>
             </div>
           </div>

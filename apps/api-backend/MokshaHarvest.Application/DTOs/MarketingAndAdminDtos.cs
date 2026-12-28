@@ -114,7 +114,17 @@ public record AdminUpsertProductDto(
     IReadOnlyList<AdminUpsertVariantDto> Variants,
     IReadOnlyList<AdminUpsertIngredientDto> Ingredients,
     IReadOnlyList<AdminUpsertNutritionDto> NutritionFacts,
-    IReadOnlyList<AdminUpsertAllergenDto> Allergens
+    IReadOnlyList<AdminUpsertAllergenDto> Allergens,
+    IReadOnlyList<AdminUpsertProductImageDto>? Images = null
+);
+
+public record AdminUpsertProductImageDto(
+    string ImageUrl,
+    string AltText,
+    string ImageType = "FrontPackaging",
+    bool IsPrimary = false,
+    int DisplayOrder = 1,
+    bool IsClientApproved = false
 );
 
 public record AdminUpsertVariantDto(

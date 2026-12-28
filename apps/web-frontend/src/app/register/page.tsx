@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { storefrontApi } from "@/services/storefrontService";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useCartUiStore } from "@/stores/useCartUiStore";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -54,31 +55,46 @@ export default function RegisterPage() {
           Save delivery addresses, track orders, and manage preferences.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <div className="mt-6">
+          <GoogleSignInButton mode="signup" />
+          <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[#68736B]">
+            <span className="h-px flex-1 bg-[#E5DFD2]" />
+            <span>or sign up with email</span>
+            <span className="h-px flex-1 bg-[#E5DFD2]" />
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold">Full Name *</label>
+            <label htmlFor="reg-name" className="mb-1 block text-xs font-semibold">Full Name *</label>
             <input
+              id="reg-name"
               type="text"
               required
+              autoComplete="name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="w-full rounded-xl border border-[#E5DFD2] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0B3825]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold">Email Address *</label>
+            <label htmlFor="reg-email" className="mb-1 block text-xs font-semibold">Email Address *</label>
             <input
+              id="reg-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-[#E5DFD2] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0B3825]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold">Mobile Number (India)</label>
+            <label htmlFor="reg-phone" className="mb-1 block text-xs font-semibold">Mobile Number (India)</label>
             <input
+              id="reg-phone"
               type="tel"
+              autoComplete="tel"
               placeholder="9876543210"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
@@ -86,13 +102,15 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold">
+            <label htmlFor="reg-password" className="mb-1 block text-xs font-semibold">
               Password * <span className="font-normal text-[#68736B]">(min 8 chars, upper, lower &amp; digit)</span>
             </label>
             <input
+              id="reg-password"
               type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-xl border border-[#E5DFD2] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#0B3825]"

@@ -11,6 +11,15 @@ public interface ITokenService
     string HashToken(string rawToken);
 }
 
+public record GoogleUserPayload(string Subject, string Email, string FullName, bool EmailVerified, string? PictureUrl);
+
+public interface IGoogleAuthService
+{
+    bool IsConfigured { get; }
+    string ClientId { get; }
+    Task<GoogleUserPayload> VerifyIdTokenAsync(string idToken, CancellationToken ct = default);
+}
+
 public interface IPaymentGatewayService
 {
     bool IsConfigured { get; }
@@ -40,6 +49,14 @@ public interface IEmailService
 public interface IFileStorageService
 {
     Task<string> SaveImageAsync(Stream fileStream, string fileName, string contentType, string folder, CancellationToken ct = default);
+}
+
+public interface ICatalogueCacheInvalidator
+{
+    Task InvalidateAllAsync(CancellationToken ct = default);
+    Task InvalidateProductAsync(string? slug = null, CancellationToken ct = default);
+    Task InvalidateBannersAsync(CancellationToken ct = default);
+    Task InvalidateSettingsAsync(CancellationToken ct = default);
 }
 
 public interface ICatalogueService
@@ -79,8 +96,8 @@ public interface ICheckoutAndOrderService
     Task ProcessRazorpayWebhookAsync(string rawPayload, string signatureHeader, CancellationToken ct = default);
     Task<IReadOnlyList<OrderSummaryDto>> GetUserOrdersAsync(Guid userId, CancellationToken ct = default);
     Task<OrderDetailDto> GetOrderDetailAsync(Guid orderId, Guid? userId, bool isAdmin, string? guestOrderNumber = null, CancellationToken ct = default);
-    Task<OrderDetailDto> TrackOrderByNumberAsync(string orderNumber, string? emailOrPhone = null, CancellationToken ct = default);
+    Task<OrderDetailDto> TrackOrderByNumberAsync(string orderNumber, string? emailOrPhone = null, Guid? userId = null, bool isAdmin = false, CancellationToken ct = default);
     Task<OrderDetailDto> CancelOrderAsync(Guid orderId, Guid? userId, bool isAdmin, CancelOrderRequestDto request, CancellationToken ct = default);
-    Task<string> GenerateInvoiceHtmlAsync(Guid orderId, Guid? userId, bool isAdmin, CancellationToken ct = default);
+    Task<string> GenerateInvoiceHtmlAsync(Guid orderId, Guid? userId, bool isAdmin, string? guestOrderNumber = null, CancellationToken ct = default);
     Task<int> ReleaseExpiredReservationsAsync(CancellationToken ct = default);
 }

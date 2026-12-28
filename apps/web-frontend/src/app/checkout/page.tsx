@@ -389,7 +389,9 @@ export default function CheckoutPage() {
                       Pay Online via Razorpay (UPI, Credit/Debit Card, NetBanking, Wallets)
                     </div>
                     <p className="mt-0.5 text-xs text-[#68736B]">
-                      Encrypted checkout with server-side HMAC signature verification.
+                      Encrypted checkout with server-side HMAC signature verification. Requires live
+                      or test Razorpay merchant keys configured on the server; otherwise orders are
+                      saved as Pending Payment until verified.
                     </p>
                   </div>
                 </label>

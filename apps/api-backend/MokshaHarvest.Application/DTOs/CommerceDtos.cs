@@ -181,6 +181,17 @@ public record OrderDetailDto(
     ShipmentDto? Shipment
 );
 
+public record OrderItemPreviewDto(
+    Guid ProductId,
+    Guid ProductVariantId,
+    string ProductName,
+    string ProductSlug,
+    string VariantLabel,
+    int Quantity,
+    decimal LineTotalAmount,
+    string? ImageUrl
+);
+
 public record OrderSummaryDto(
     Guid Id,
     string OrderNumber,
@@ -189,7 +200,8 @@ public record OrderSummaryDto(
     string PaymentMethod,
     decimal TotalAmount,
     int ItemCount,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    IReadOnlyList<OrderItemPreviewDto>? Items = null
 );
 
 public record CancelOrderRequestDto(string Reason);

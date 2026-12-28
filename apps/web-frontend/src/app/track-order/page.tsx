@@ -1,11 +1,16 @@
 "use client";
 
 import React, { Suspense, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Package, Search, Truck } from "lucide-react";
+import { CheckCircle2, FileText, Package, Search, Truck } from "lucide-react";
 import { storefrontApi } from "@/services/storefrontService";
 import { buildWhatsAppLink, formatInr } from "@/lib/utils";
+
+function formatLabel(raw: string): string {
+  return raw.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
 
 function TrackOrderInner() {
   const searchParams = useSearchParams();
@@ -13,13 +18,13 @@ function TrackOrderInner() {
   const [orderNumber, setOrderNumber] = useState(initialParam);
   const [contact, setContact] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState<{ num: string; contact?: string } | null>(
-    initialParam ? { num: initialParam } : null
+    null
   );
 
   const { data: order, error, isFetching } = useQuery({
     queryKey: ["track-order", submittedQuery?.num, submittedQuery?.contact],
     queryFn: () => storefrontApi.trackOrder(submittedQuery!.num, submittedQuery?.contact),
-    enabled: Boolean(submittedQuery?.num),
+    enabled: Boolean(submittedQuery?.num && submittedQuery?.contact),
     retry: false,
   });
 
@@ -34,8 +39,8 @@ function TrackOrderInner() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!orderNumber.trim()) return;
-            setSubmittedQuery({ num: orderNumber.trim(), contact: contact.trim() || undefined });
+            if (!orderNumber.trim() || !contact.trim()) return;
+            setSubmittedQuery({ num: orderNumber.trim(), contact: contact.trim() });
           }}
           className="mt-6 grid gap-3 sm:grid-cols-12"
         >
@@ -49,7 +54,8 @@ function TrackOrderInner() {
           />
           <input
             type="text"
-            placeholder="Email or last 10 digits of phone (optional)"
+            required
+            placeholder="Email or 10-digit phone number"
             value={contact}
             onChange={(e) => setContact(e.target.value)}
             className="rounded-xl border border-[#E5DFD2] bg-white px-4 py-3 text-sm sm:col-span-4"
@@ -77,15 +83,24 @@ function TrackOrderInner() {
                 <div className="text-xs text-[#68736B]">Order Number</div>
                 <div className="font-editorial text-2xl font-bold text-[#0B3825]">{order.orderNumber}</div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <span className="rounded-full bg-[#0B3825] px-3.5 py-1 text-xs font-semibold text-[#F8F3E7]">
-                  Order: {order.orderStatus}
+                  Order: {formatLabel(order.orderStatus)}
                 </span>
                 <span className="rounded-full border border-[#C89B3C] px-3.5 py-1 text-xs font-semibold text-[#593822]">
-                  Payment: {order.paymentStatus}
+                  Payment: {formatLabel(order.paymentStatus)}
                 </span>
               </div>
             </div>
+
+            {order.paymentStatus === "Pending" && order.paymentMethod === "Razorpay" && (
+              <div className="rounded-xl border border-[#C89B3C]/50 bg-[#F8F3E7] p-4 text-xs leading-relaxed text-[#593822]">
+                <strong>Awaiting online payment confirmation.</strong> If Razorpay merchant keys
+                are not configured locally, online payments are not charged or verified
+                automatically. If you completed a real payment externally, message us on WhatsApp
+                with your Order Number so we can verify and confirm it.
+              </div>
+            )}
 
             {order.shipment && (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E5DFD2] bg-white p-4 text-sm">
@@ -117,7 +132,7 @@ function TrackOrderInner() {
                   <div key={idx} className="flex items-start gap-3 text-sm">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#71843C]" />
                     <div>
-                      <div className="font-semibold text-[#202B23]">{h.toStatus}</div>
+                      <div className="font-semibold text-[#202B23]">{formatLabel(h.toStatus)}</div>
                       {h.notes && <div className="text-xs text-[#68736B]">{h.notes}</div>}
                       <div className="text-[11px] text-[#68736B]">
                         {new Date(h.createdAtUtc).toLocaleString("en-IN")}
@@ -133,14 +148,28 @@ function TrackOrderInner() {
                 <span>Order Total</span>
                 <span className="text-[#0B3825]">{formatInr(order.totalAmount)}</span>
               </div>
-              <a
-                href={buildWhatsAppLink(`Hello Moksha Harvest! I need support for Order #${order.orderNumber}.`)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B3825] underline"
-              >
-                <Package className="h-3.5 w-3.5" /> Need help with this order? Message us on WhatsApp
-              </a>
+              <div className="flex flex-wrap items-center gap-4">
+                <Link
+                  href={`/orders/${order.id}?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B3825] underline"
+                >
+                  <Package className="h-3.5 w-3.5" /> View Order Details
+                </Link>
+                <Link
+                  href={`/orders/${order.id}/invoice?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B3825] underline"
+                >
+                  <FileText className="h-3.5 w-3.5" /> View Invoice
+                </Link>
+                <a
+                  href={buildWhatsAppLink(`Hello Moksha Harvest! I need support for Order #${order.orderNumber}.`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B3825] underline"
+                >
+                  <Package className="h-3.5 w-3.5" /> Need help with this order? Message us on WhatsApp
+                </a>
+              </div>
             </div>
           </div>
         )}

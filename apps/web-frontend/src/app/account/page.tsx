@@ -4,10 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, LogOut, MapPin, Package, Shield, User } from "lucide-react";
+import { Eye, FileText, LogOut, MapPin, Package, Shield, User } from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { storefrontApi } from "@/services/storefrontService";
-import { apiClient, API_BASE_URL } from "@/lib/api";
+import { apiClient } from "@/lib/api";
 import { useCartUiStore } from "@/stores/useCartUiStore";
 import { formatInr } from "@/lib/utils";
 
@@ -135,6 +135,17 @@ export default function CustomerAccountPage() {
       <div className="mt-6">
         {tab === "orders" && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-[#68736B]">
+                Showing {orders?.length ?? 0} order(s) placed with your account.
+              </p>
+              <Link
+                href="/orders"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#0B3825] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B3825] hover:bg-[#0B3825]/5"
+              >
+                Open Full My Orders Page →
+              </Link>
+            </div>
             {!orders || orders.length === 0 ? (
               <div className="rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-10 text-center">
                 <p className="text-sm text-[#68736B]">You have not placed any orders yet.</p>
@@ -149,31 +160,40 @@ export default function CustomerAccountPage() {
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-5 sm:flex-row sm:items-center"
                 >
                   <div>
-                    <div className="font-editorial text-lg font-bold text-[#0B3825]">{o.orderNumber}</div>
+                    <Link
+                      href={`/orders/${o.id}?orderNumber=${encodeURIComponent(o.orderNumber)}`}
+                      className="font-editorial text-lg font-bold text-[#0B3825] hover:underline"
+                    >
+                      {o.orderNumber}
+                    </Link>
                     <div className="text-xs text-[#68736B]">
                       {new Date(o.createdAtUtc).toLocaleDateString("en-IN")} • {o.itemCount} items •{" "}
                       {o.paymentMethod} ({o.paymentStatus})
                     </div>
                     <span className="mt-2 inline-block rounded-full bg-[#0B3825]/10 px-3 py-0.5 text-xs font-semibold text-[#0B3825]">
-                      {o.orderStatus}
+                      {o.orderStatus.replace(/([a-z])([A-Z])/g, "$1 $2")}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-lg font-bold text-[#0B3825]">{formatInr(o.totalAmount)}</span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="mr-1 text-lg font-bold text-[#0B3825]">{formatInr(o.totalAmount)}</span>
+                    <Link
+                      href={`/orders/${o.id}?orderNumber=${encodeURIComponent(o.orderNumber)}`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#0B3825] px-3 py-1.5 text-xs font-semibold text-[#F8F3E7] hover:bg-[#07281A]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> View Order
+                    </Link>
                     <Link
                       href={`/track-order?orderNumber=${encodeURIComponent(o.orderNumber)}`}
-                      className="rounded-lg border border-[#0B3825] px-3 py-1.5 text-xs font-semibold text-[#0B3825]"
+                      className="rounded-lg border border-[#0B3825] px-3 py-1.5 text-xs font-semibold text-[#0B3825] hover:bg-[#0B3825]/5"
                     >
                       Track
                     </Link>
-                    <a
-                      href={`${API_BASE_URL}/api/v1/orders/${o.id}/invoice`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5DFD2] bg-white px-3 py-1.5 text-xs font-semibold"
+                    <Link
+                      href={`/orders/${o.id}/invoice?orderNumber=${encodeURIComponent(o.orderNumber)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5DFD2] bg-white px-3 py-1.5 text-xs font-semibold hover:border-[#0B3825]"
                     >
                       <FileText className="h-3.5 w-3.5" /> Invoice
-                    </a>
+                    </Link>
                     {(o.orderStatus === "PendingPayment" || o.orderStatus === "Confirmed") && (
                       <button
                         type="button"

@@ -42,6 +42,7 @@ public class CatalogueService : ICatalogueService
 
         var productsQuery = _db.Products
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Category)
             .Include(p => p.Images)
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted))
@@ -126,6 +127,7 @@ public class CatalogueService : ICatalogueService
         var normalized = slug.Trim().ToLowerInvariant();
         var product = await _db.Products
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Category)
             .Include(p => p.Images.OrderBy(i => i.DisplayOrder))
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted).OrderBy(v => v.DisplayOrder))
@@ -134,11 +136,12 @@ public class CatalogueService : ICatalogueService
             .Include(p => p.NutritionFacts.OrderBy(n => n.DisplayOrder))
             .Include(p => p.Allergens)
             .Include(p => p.Reviews.Where(r => r.IsApproved && !r.IsDeleted).OrderByDescending(r => r.CreatedAtUtc))
-            .FirstOrDefaultAsync(p => p.Slug.ToLower() == normalized && p.IsActive && !p.IsDraft && !p.IsDeleted, ct)
+            .FirstOrDefaultAsync(p => p.Slug == normalized && p.IsActive && !p.IsDraft && !p.IsDeleted, ct)
             ?? throw new NotFoundException($"Product '{slug}' was not found.", "product_not_found");
 
         var related = await _db.Products
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Category)
             .Include(p => p.Images)
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted))
@@ -198,6 +201,7 @@ public class CatalogueService : ICatalogueService
         var normalized = term.Trim().ToLowerInvariant();
         var items = await _db.Products
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Category)
             .Include(p => p.Images)
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted))

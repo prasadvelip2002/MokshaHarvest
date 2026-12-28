@@ -100,4 +100,26 @@ public class ApiIntegrationTests : IClassFixture<CustomApiFactory>
         var adminResp = await _client.SendAsync(adminReq);
         Assert.Equal(HttpStatusCode.Forbidden, adminResp.StatusCode);
     }
+
+    [Fact]
+    public async Task ProductDetail_Handles50ConcurrentRequests_WithCacheAndCoalescing()
+    {
+        var tasks = Enumerable.Range(0, 50)
+            .Select(_ => _client.GetAsync("/api/v1/products/ragi-millets-malt"))
+            .ToArray();
+
+        var responses = await Task.WhenAll(tasks);
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+
+        foreach (var r in responses)
+        {
+            var body = await r.Content.ReadFromJsonAsync<ApiResponse<ProductDetailDto>>(JsonOpts);
+            Assert.NotNull(body?.Data);
+            Assert.Equal("ragi-millets-malt", body!.Data!.Slug);
+            Assert.Equal(15, body.Data.Ingredients.Count);
+        }
+
+        // Verify Cache-Control header is set for browser/CDN caching
+        Assert.Contains(responses, r => r.Headers.CacheControl?.Public == true);
+    }
 }

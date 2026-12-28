@@ -221,6 +221,17 @@ export interface Address {
   isDefaultBilling: boolean;
 }
 
+export interface OrderItemPreview {
+  productId: string;
+  productVariantId: string;
+  productName: string;
+  productSlug: string;
+  variantLabel: string;
+  quantity: number;
+  lineTotalAmount: number;
+  imageUrl?: string | null;
+}
+
 export interface OrderSummary {
   id: string;
   orderNumber: string;
@@ -230,6 +241,7 @@ export interface OrderSummary {
   totalAmount: number;
   itemCount: number;
   createdAtUtc: string;
+  items?: OrderItemPreview[];
 }
 
 export interface OrderDetail {

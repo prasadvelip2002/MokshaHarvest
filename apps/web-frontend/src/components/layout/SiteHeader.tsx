@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Heart,
   Home,
+  LogOut,
   Menu,
   Search,
   ShoppingBag,
@@ -38,7 +39,7 @@ export function SiteHeader() {
   const { data: cart } = useCart();
   const { data: wishlist } = useWishlist();
   const { openCart } = useCartUiStore();
-  const { session } = useAuthStore();
+  const { session, logout } = useAuthStore();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
@@ -153,14 +154,25 @@ export function SiteHeader() {
               onMouseEnter={() => setMegaOpen(true)}
               onMouseLeave={() => setMegaOpen(false)}
             >
-              <Link
-                href="/shop"
-                className={`inline-flex items-center gap-1 whitespace-nowrap py-1.5 transition hover:text-[#0B3825] ${
-                  pathname.startsWith("/shop") ? "font-semibold text-[#0B3825]" : ""
-                }`}
-              >
-                Shop <ChevronDown className="h-3.5 w-3.5" />
-              </Link>
+              <div className="inline-flex items-center gap-0.5 py-1.5">
+                <Link
+                  href="/shop"
+                  className={`whitespace-nowrap transition hover:text-[#0B3825] ${
+                    pathname.startsWith("/shop") ? "font-semibold text-[#0B3825]" : ""
+                  }`}
+                >
+                  Shop
+                </Link>
+                <button
+                  type="button"
+                  aria-label="Toggle shop categories menu"
+                  aria-expanded={megaOpen}
+                  onClick={() => setMegaOpen((v) => !v)}
+                  className="rounded p-0.5 transition hover:text-[#0B3825]"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
 
               {megaOpen && (
                 <div className="absolute left-1/2 top-full z-50 w-[560px] -translate-x-1/2 rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-5 shadow-xl">
@@ -292,6 +304,16 @@ export function SiteHeader() {
               );
             })}
             <Link
+              href="/orders"
+              className={`whitespace-nowrap transition hover:text-[#0B3825] ${
+                pathname === "/orders" || pathname.startsWith("/orders/")
+                  ? "text-[#0B3825] underline decoration-[#C89B3C] decoration-2 underline-offset-4"
+                  : ""
+              }`}
+            >
+              My Orders
+            </Link>
+            <Link
               href="/track-order"
               className={`whitespace-nowrap transition hover:text-[#0B3825] ${
                 pathname === "/track-order" ? "text-[#0B3825] underline decoration-[#C89B3C] decoration-2 underline-offset-4" : ""
@@ -398,6 +420,9 @@ export function SiteHeader() {
               <Link href="/bulk-orders" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2.5 hover:bg-[#E5DFD2]/50">
                 Bulk Orders
               </Link>
+              <Link href="/orders" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2.5 hover:bg-[#E5DFD2]/50">
+                My Orders
+              </Link>
               <Link href="/track-order" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2.5 hover:bg-[#E5DFD2]/50">
                 Track Order
               </Link>
@@ -414,6 +439,19 @@ export function SiteHeader() {
               >
                 {session ? (isAdmin ? "Admin Dashboard" : "My Account") : "Sign In / Register"}
               </Link>
+              {session && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await logout();
+                    setMobileOpen(false);
+                    router.push("/login");
+                  }}
+                  className="mt-2 inline-flex items-center justify-center gap-2 rounded-lg border border-[#801D35]/40 bg-white px-4 py-2.5 font-semibold text-[#801D35] hover:bg-[#FDF2F4]"
+                >
+                  <LogOut className="h-4 w-4" /> Logout
+                </button>
+              )}
             </nav>
           </div>
         </div>
@@ -445,11 +483,11 @@ export function SiteHeader() {
           <span>Cart ({cart?.totalItems ?? 0})</span>
         </button>
         <Link
-          href={session ? "/account" : "/login"}
+          href={session ? (isAdmin ? "/admin" : "/account") : "/login"}
           className="flex flex-col items-center gap-0.5 hover:text-[#0B3825]"
         >
           <User className="h-4 w-4" />
-          <span>Account</span>
+          <span>{session && isAdmin ? "Admin" : "Account"}</span>
         </Link>
       </nav>
     </>

@@ -26,7 +26,27 @@ public record LoginRequestDto(
     string? GuestToken = null
 );
 
+public record GoogleLoginRequestDto(
+    string IdToken,
+    string? GuestToken = null
+);
+
+public record GoogleAuthConfigDto(
+    bool Enabled,
+    string? ClientId
+);
+
 public record ForgotPasswordRequestDto(string Email);
+
+public record ForgotPasswordResponseDto(
+    string Status,
+    bool EmailConfigured,
+    int ExpiresInMinutes = 10
+);
+
+public record VerifyResetOtpRequestDto(string Email, string Otp);
+
+public record ResetPasswordWithOtpRequestDto(string Email, string Otp, string NewPassword);
 
 public record ResetPasswordRequestDto(string Email, string Token, string NewPassword);
 
