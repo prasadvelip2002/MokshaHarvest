@@ -50,6 +50,8 @@ services:
         sync: false
       - key: Email__Password
         sync: false
+      - key: Email__FromAddress
+        sync: false
       - key: Cloudinary__CloudName
         sync: false
       - key: Cloudinary__ApiKey
