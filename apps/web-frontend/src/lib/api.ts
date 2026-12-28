@@ -16,7 +16,7 @@ export class ApiError extends Error {
 export const apiClient = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 60000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -81,11 +81,13 @@ apiClient.interceptors.response.use(
         setAccessToken(null);
       }
     }
-    const message =
-      error.response?.data?.errors?.[0] ||
-      error.response?.data?.message ||
-      error.message ||
-      "Request failed";
+    const isTimeout = error.code === "ECONNABORTED" || /timeout/i.test(error.message || "");
+    const message = isTimeout
+      ? "Server is waking up or your connection is slow. Please try again in a moment."
+      : error.response?.data?.errors?.[0] ||
+        error.response?.data?.message ||
+        error.message ||
+        "Request failed";
     return Promise.reject(new ApiError(message, error.response?.status));
   }
 );
