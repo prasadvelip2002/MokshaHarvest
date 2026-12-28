@@ -48,8 +48,8 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
-      <div className="rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-8 shadow-sm">
+    <div className="mx-auto max-w-md px-4 py-10 pb-24 sm:px-6 sm:py-12">
+      <div className="rounded-2xl border border-[#E5DFD2] bg-[#FCF9F2] p-5 shadow-sm sm:p-8">
         <h1 className="font-editorial text-3xl font-bold text-[#0B3825]">Create Account</h1>
         <p className="mt-1 text-sm text-[#68736B]">
           Save delivery addresses, track orders, and manage preferences.

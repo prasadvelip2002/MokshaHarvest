@@ -122,16 +122,27 @@ export function GoogleSignInButton({ mode = "signin" }: { mode?: "signin" | "sig
       cancel_on_tap_outside: true,
     });
 
-    const width = Math.min(380, Math.max(240, container.clientWidth || 320));
-    window.google.accounts.id.renderButton(container, {
-      type: "standard",
-      theme: "outline",
-      size: "large",
-      text: "continue_with",
-      shape: "rectangular",
-      width,
-      logo_alignment: "left",
-    });
+    const renderGoogleBtn = () => {
+      if (!btnContainerRef.current || !window.google?.accounts?.id) return;
+      const availableWidth = Math.floor(btnContainerRef.current.getBoundingClientRect().width || 300);
+      const width = Math.min(380, Math.max(200, availableWidth));
+      btnContainerRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(btnContainerRef.current, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "rectangular",
+        width,
+        logo_alignment: "left",
+      });
+    };
+
+    renderGoogleBtn();
+
+    const handleResize = () => renderGoogleBtn();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, [gsiReady, clientId, mode, pushToast, qc, router, setSession]);
 
   return (
@@ -145,10 +156,10 @@ export function GoogleSignInButton({ mode = "signin" }: { mode?: "signin" | "sig
       )}
 
       {clientId ? (
-        <div className="relative flex min-h-[44px] w-full flex-col items-center justify-center">
+        <div className="relative flex min-h-[44px] w-full flex-col items-center justify-center overflow-visible">
           <div
             ref={btnContainerRef}
-            className={`flex w-full justify-center ${busy ? "pointer-events-none opacity-60" : ""}`}
+            className={`flex min-h-[44px] w-full items-center justify-center ${busy ? "pointer-events-none opacity-60" : ""}`}
           />
           {!gsiReady && (
             <div className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#E5DFD2] bg-white px-4 py-2.5 text-sm font-medium text-[#68736B]">
