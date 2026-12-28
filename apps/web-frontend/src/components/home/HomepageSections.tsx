@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { motion } from "framer-motion";
 import {
   ArrowRight,
   Award,
@@ -132,12 +131,7 @@ export function HomepageClient() {
       <section className="botanical-surface border-b border-[#E5DFD2]">
         <div className="mx-auto max-w-7xl px-4 pb-6 pt-7 sm:px-6 md:pt-10 lg:px-8">
           <div className="grid items-center gap-7 lg:grid-cols-12 lg:gap-10">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45 }}
-              className="lg:col-span-6"
-            >
+            <div className="lg:col-span-6">
               <span className="inline-flex items-center gap-2 rounded-full border border-[#C89B3C]/50 bg-white/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0B3825]">
                 <Leaf className="h-3.5 w-3.5 text-[#71843C]" />
                 Pure • Natural • Authentic
@@ -167,15 +161,10 @@ export function HomepageClient() {
                   Explore Categories
                 </Link>
               </div>
-            </motion.div>
+            </div>
 
             {/* Balanced 2x2 Mosaic */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5 }}
-              className="grid grid-cols-2 gap-3 lg:col-span-6"
-            >
+            <div className="grid grid-cols-2 gap-3 lg:col-span-6">
               {[
                 {
                   href: "/products/mango-pickle",
@@ -226,7 +215,7 @@ export function HomepageClient() {
                   </div>
                 </Link>
               ))}
-            </motion.div>
+            </div>
           </div>
 
           {/* Slim Integrated Trust Bar */}
