@@ -348,9 +348,12 @@ public class AuthController : BaseApiController
                 var elapsed = (DateTime.UtcNow - existingOtp.SentAtUtc).TotalSeconds;
                 if (elapsed < OtpResendCooldownSeconds)
                 {
-                    var wait = Math.Max(1, (int)Math.Ceiling(OtpResendCooldownSeconds - elapsed));
-                    return StatusCode(StatusCodes.Status429TooManyRequests,
-                        ApiResponse<ForgotPasswordResponseDto>.Fail($"Please wait {wait} seconds before requesting a new OTP."));
+                    // Return the same generic 200 response to avoid disclosing whether an account exists.
+                    return Ok(ApiResponse<ForgotPasswordResponseDto>.Ok(
+                        new ForgotPasswordResponseDto("sent", _emailService.IsConfigured, OtpExpiryMinutes),
+                        _emailService.IsConfigured
+                            ? "If an account exists for this email, a 6-digit OTP has been sent."
+                            : "OTP generated. Configure SMTP in .env to deliver real emails (check API console log in Development)."));
                 }
             }
 
@@ -519,10 +522,13 @@ public class AuthController : BaseApiController
     }
 
     [HttpPost("reset-password")]
-    public async Task<ActionResult<ApiResponse<string>>> ResetPassword([FromBody] ResetPasswordRequestDto request)
+    public async Task<ActionResult<ApiResponse<string>>> ResetPassword([FromBody] ResetPasswordRequestDto request, CancellationToken ct)
     {
-        var user = await _userManager.FindByEmailAsync(request.Email.Trim())
-            ?? throw new NotFoundException("Account not found.", "user_not_found");
+        var user = await _userManager.FindByEmailAsync((request.Email ?? string.Empty).Trim());
+        if (user is null || !user.IsActive)
+        {
+            return BadRequest(ApiResponse<string>.Fail("Invalid or expired password reset link."));
+        }
 
         var decodedToken = Uri.UnescapeDataString(request.Token);
         var result = await _userManager.ResetPasswordAsync(user, decodedToken, request.NewPassword);
@@ -531,12 +537,19 @@ public class AuthController : BaseApiController
             return BadRequest(ApiResponse<string>.Fail("Password reset failed.", result.Errors.Select(e => e.Description).ToList()));
         }
 
+        var activeTokens = await _db.RefreshTokens
+            .Where(t => t.UserId == user.Id && t.RevokedAtUtc == null)
+            .ToListAsync(ct);
+        foreach (var rt in activeTokens)
+            rt.RevokedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
         return Ok(ApiResponse<string>.Ok("reset", "Password updated successfully. Please sign in."));
     }
 
     [Authorize]
     [HttpPost("change-password")]
-    public async Task<ActionResult<ApiResponse<string>>> ChangePassword([FromBody] ChangePasswordRequestDto request)
+    public async Task<ActionResult<ApiResponse<string>>> ChangePassword([FromBody] ChangePasswordRequestDto request, CancellationToken ct)
     {
         if (!CurrentUserId.HasValue) throw new UnauthorizedDomainException("Not authenticated.");
         var user = await _userManager.FindByIdAsync(CurrentUserId.Value.ToString())
@@ -548,7 +561,14 @@ public class AuthController : BaseApiController
             return BadRequest(ApiResponse<string>.Fail("Unable to change password.", result.Errors.Select(e => e.Description).ToList()));
         }
 
-        return Ok(ApiResponse<string>.Ok("changed", "Password changed successfully."));
+        var activeTokens = await _db.RefreshTokens
+            .Where(t => t.UserId == user.Id && t.RevokedAtUtc == null)
+            .ToListAsync(ct);
+        foreach (var rt in activeTokens)
+            rt.RevokedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(ApiResponse<string>.Ok("changed", "Password changed successfully. Please sign in again on other devices."));
     }
 
     private async Task<AuthResponseDto> IssueSessionTokensAsync(ApplicationUser user, CancellationToken ct)

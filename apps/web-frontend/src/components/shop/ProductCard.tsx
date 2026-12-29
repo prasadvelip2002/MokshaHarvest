@@ -99,7 +99,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
                 isWishlisted,
               })
             }
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-[#E5DFD2] bg-white/90 text-[#202B23] shadow-sm backdrop-blur-sm transition hover:border-[#0B3825] hover:text-[#801D35] sm:h-9 sm:w-9"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E5DFD2] bg-white/90 text-[#202B23] shadow-sm backdrop-blur-sm transition hover:border-[#0B3825] hover:text-[#801D35] sm:h-9 sm:w-9"
           >
             <Heart className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isWishlisted ? "fill-[#801D35] text-[#801D35]" : ""}`} />
           </button>
@@ -107,7 +107,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             type="button"
             aria-label={`Quick view ${product.name}`}
             onClick={() => openQuickView(product, selectedVariant?.id)}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-[#E5DFD2] bg-white/90 text-[#202B23] shadow-sm backdrop-blur-sm transition hover:border-[#0B3825] hover:text-[#0B3825] sm:h-9 sm:w-9"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E5DFD2] bg-white/90 text-[#202B23] shadow-sm backdrop-blur-sm transition hover:border-[#0B3825] hover:text-[#0B3825] sm:h-9 sm:w-9"
           >
             <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
@@ -154,7 +154,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
                   key={v.id}
                   type="button"
                   onClick={() => setSelectedVariantId(v.id)}
-                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition sm:px-2 sm:text-[11px] ${
+                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                     active
                       ? "border-[#0B3825] bg-[#0B3825] text-[#F8F3E7]"
                       : "border-[#E5DFD2] bg-white text-[#202B23] hover:border-[#0B3825]"

@@ -44,7 +44,12 @@ public class AdminController : BaseApiController
             .Where(o => !o.IsDeleted)
             .ToListAsync(ct);
 
-        var paidOrConfirmed = validOrders.Where(o => o.OrderStatus != OrderStatus.Cancelled && o.OrderStatus != OrderStatus.PendingPayment).ToList();
+        var paidOrConfirmed = validOrders
+            .Where(o =>
+                o.OrderStatus != OrderStatus.Cancelled &&
+                (o.PaymentStatus == PaymentStatus.Paid ||
+                 (o.PaymentMethod == PaymentMethod.CashOnDelivery && o.OrderStatus != OrderStatus.PendingPayment)))
+            .ToList();
         var totalRevenue = paidOrConfirmed.Sum(o => o.TotalAmount);
         var todayOrders = validOrders.Count(o => o.CreatedAtUtc >= todayStart);
         var pendingOrders = validOrders.Count(o => o.OrderStatus is OrderStatus.PendingPayment or OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Packed);

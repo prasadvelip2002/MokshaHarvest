@@ -1,4 +1,4 @@
-import type { ApiResponse, Category, PagedResult, ProductReview, ProductSummary } from "@/types";
+import type { ApiResponse, Category, PagedResult, ProductDetail, ProductReview, ProductSummary } from "@/types";
 
 const SERVER_API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5050").replace(/\/+$/, "");
 
@@ -38,4 +38,10 @@ export function fetchServerProducts(params: {
 
 export function fetchServerReviews(): Promise<ProductReview[] | undefined> {
   return fetchPublicJson<ProductReview[]>("/reviews");
+}
+
+export function fetchServerProductBySlug(slug: string): Promise<ProductDetail | undefined> {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return Promise.resolve(undefined);
+  return fetchPublicJson<ProductDetail>(`/products/${encodeURIComponent(normalized)}`);
 }
