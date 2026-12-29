@@ -52,7 +52,7 @@ public static class DependencyInjection
         services.AddHttpClient<IPaymentGatewayService, RazorpayPaymentGatewayService>();
         services.AddHttpClient<IWhatsAppService, WhatsAppCloudService>();
         services.AddScoped<IEmailService, SmtpEmailService>();
-        services.AddScoped<IFileStorageService, FileStorageService>();
+        services.AddHttpClient<IFileStorageService, FileStorageService>();
 
         services.AddScoped<ICatalogueService, CatalogueService>();
         services.AddScoped<ICartService, CartService>();

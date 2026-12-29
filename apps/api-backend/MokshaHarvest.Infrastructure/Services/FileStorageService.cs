@@ -1,3 +1,7 @@
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,13 +17,17 @@ public class FileStorageService : IFileStorageService
     private static readonly HashSet<string> AllowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];
     private const long MaxFileSizeBytes = 5 * 1024 * 1024; // 5 MB
 
+    private readonly HttpClient _http;
     private readonly IConfiguration _config;
     private readonly IHostEnvironment _env;
+    private readonly ILogger<FileStorageService> _logger;
 
-    public FileStorageService(IConfiguration config, IHostEnvironment env)
+    public FileStorageService(HttpClient http, IConfiguration config, IHostEnvironment env, ILogger<FileStorageService> logger)
     {
+        _http = http;
         _config = config;
         _env = env;
+        _logger = logger;
     }
 
     public async Task<string> SaveImageAsync(Stream fileStream, string fileName, string contentType, string folder, CancellationToken ct = default)
@@ -44,10 +52,34 @@ public class FileStorageService : IFileStorageService
         if (!HasValidImageSignature(ext, header.AsSpan(0, bytesRead)))
             throw new DomainException("The uploaded file is not a valid JPG, PNG, or WebP image.", "invalid_file_signature");
 
-        // Local safe upload fallback (Cloudinary integration hook ready via Cloudinary:CloudName/ApiKey/ApiSecret)
         var safeFolder = new string(folder.Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
         if (string.IsNullOrWhiteSpace(safeFolder)) safeFolder = "uploads";
 
+        var cloudName = _config["Cloudinary:CloudName"]?.Trim();
+        var apiKey = _config["Cloudinary:ApiKey"]?.Trim();
+        var apiSecret = _config["Cloudinary:ApiSecret"]?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(cloudName) &&
+            !string.IsNullOrWhiteSpace(apiKey) &&
+            !string.IsNullOrWhiteSpace(apiSecret))
+        {
+            using var ms = new MemoryStream();
+            await ms.WriteAsync(header.AsMemory(0, bytesRead), ct);
+            await fileStream.CopyToAsync(ms, ct);
+            var imageBytes = ms.ToArray();
+
+            return await UploadToCloudinaryAsync(
+                imageBytes,
+                $"{Guid.NewGuid():N}{ext}",
+                contentType,
+                $"moksha-harvest/{safeFolder}",
+                cloudName,
+                apiKey,
+                apiSecret,
+                ct);
+        }
+
+        // Local safe upload fallback when Cloudinary credentials are not configured
         var uploadRoot = Path.Combine(_env.ContentRootPath, "wwwroot", "uploads", safeFolder);
         Directory.CreateDirectory(uploadRoot);
 
@@ -59,6 +91,52 @@ public class FileStorageService : IFileStorageService
         await fileStream.CopyToAsync(fs, ct);
 
         return $"/uploads/{safeFolder}/{safeName}";
+    }
+
+    private async Task<string> UploadToCloudinaryAsync(
+        byte[] imageBytes,
+        string safeFileName,
+        string contentType,
+        string cloudinaryFolder,
+        string cloudName,
+        string apiKey,
+        string apiSecret,
+        CancellationToken ct)
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+        var stringToSign = $"folder={cloudinaryFolder}&timestamp={timestamp}{apiSecret}";
+        var signatureBytes = SHA1.HashData(Encoding.UTF8.GetBytes(stringToSign));
+        var signature = Convert.ToHexString(signatureBytes).ToLowerInvariant();
+
+        using var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(imageBytes);
+        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+        form.Add(fileContent, "file", safeFileName);
+        form.Add(new StringContent(apiKey), "api_key");
+        form.Add(new StringContent(timestamp), "timestamp");
+        form.Add(new StringContent(cloudinaryFolder), "folder");
+        form.Add(new StringContent(signature), "signature");
+
+        var endpoint = $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(cloudName)}/image/upload";
+        using var response = await _http.PostAsync(endpoint, form, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Cloudinary upload failed ({StatusCode}): {Body}", (int)response.StatusCode, body);
+            throw new DomainException("Image upload to Cloudinary failed. Please verify Cloudinary credentials.", "cloudinary_upload_failed");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        if (doc.RootElement.TryGetProperty("secure_url", out var secureUrlProp))
+        {
+            var secureUrl = secureUrlProp.GetString();
+            if (!string.IsNullOrWhiteSpace(secureUrl))
+                return secureUrl;
+        }
+
+        _logger.LogError("Cloudinary upload response missing secure_url: {Body}", body);
+        throw new DomainException("Cloudinary did not return a valid image URL.", "cloudinary_invalid_response");
     }
 
     private static bool HasValidImageSignature(string ext, ReadOnlySpan<byte> header)
