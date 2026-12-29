@@ -20,6 +20,11 @@ export function buildWhatsAppLink(message: string): string {
   return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
 }
 
+export function hasGuestToken(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(localStorage.getItem("mh_guest_token"));
+}
+
 export function getOrCreateGuestToken(): string {
   if (typeof window === "undefined") return "";
   const key = "mh_guest_token";

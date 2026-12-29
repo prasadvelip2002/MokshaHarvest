@@ -58,6 +58,13 @@ export const storefrontApi = {
     });
   },
 
+  async getReviews(): Promise<import("@/types").ProductReview[]> {
+    return dedupeGet("reviews:all", async () => {
+      const res = await apiClient.get<ApiResponse<import("@/types").ProductReview[]>>("/reviews");
+      return res.data.data ?? [];
+    });
+  },
+
   async getCart(): Promise<Cart> {
     const res = await apiClient.get<ApiResponse<Cart>>("/cart", {
       params: { guestToken: getOrCreateGuestToken() },

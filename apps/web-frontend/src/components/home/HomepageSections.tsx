@@ -21,6 +21,7 @@ import { storefrontApi } from "@/services/storefrontService";
 import { ProductCard } from "@/components/shop/ProductCard";
 import { buildWhatsAppLink } from "@/lib/utils";
 import { useCartUiStore } from "@/stores/useCartUiStore";
+import type { Category, PagedResult, ProductReview, ProductSummary } from "@/types";
 
 const TRUST_ITEMS = [
   { icon: HeartHandshake, label: "Small-Batch Homemade" },
@@ -52,7 +53,15 @@ const INSTAGRAM_TILES = [
   "/images/products/ragi-millets-malt-front.jpg",
 ];
 
-export function HomepageClient() {
+export function HomepageClient({
+  initialCategories,
+  initialProducts,
+  initialReviews,
+}: {
+  initialCategories?: Category[];
+  initialProducts?: PagedResult<ProductSummary>;
+  initialReviews?: ProductReview[];
+}) {
   const { pushToast } = useCartUiStore();
   const [activeTab, setActiveTab] = useState<ShowcaseTab>("featured");
   const [newsletterEmail, setNewsletterEmail] = useState("");
@@ -63,23 +72,22 @@ export function HomepageClient() {
   const { data: categories } = useQuery({
     queryKey: ["categories"],
     queryFn: () => storefrontApi.getCategories(),
+    initialData: initialCategories,
+    staleTime: 5 * 60 * 1000,
   });
 
   const { data: allProducts, isLoading: productsLoading } = useQuery({
     queryKey: ["homepage-products"],
     queryFn: () => storefrontApi.getProducts({ pageSize: 20, sortBy: "featured" }),
+    initialData: initialProducts,
+    staleTime: 5 * 60 * 1000,
   });
 
   const { data: reviews } = useQuery({
     queryKey: ["homepage-reviews"],
-    queryFn: async () => {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5050"}/api/v1/reviews`
-      );
-      if (!res.ok) return [];
-      const json = await res.json();
-      return json.data ?? [];
-    },
+    queryFn: () => storefrontApi.getReviews(),
+    initialData: initialReviews,
+    staleTime: 5 * 60 * 1000,
   });
 
   const products = allProducts?.items ?? [];

@@ -1,8 +1,10 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using MokshaHarvest.Api.Services;
 using MokshaHarvest.Application.Common;
 using MokshaHarvest.Application.DTOs;
 using MokshaHarvest.Application.Interfaces;
@@ -18,29 +20,42 @@ public class EngagementController : BaseApiController
     private readonly IAppDbContext _db;
     private readonly IWhatsAppService _whatsApp;
     private readonly IConfiguration _config;
+    private readonly CatalogueCacheService _cache;
 
-    public EngagementController(IAppDbContext db, IWhatsAppService whatsApp, IConfiguration config)
+    public EngagementController(IAppDbContext db, IWhatsAppService whatsApp, IConfiguration config, CatalogueCacheService cache)
     {
         _db = db;
         _whatsApp = whatsApp;
         _config = config;
+        _cache = cache;
     }
 
     [HttpGet("reviews")]
+    [OutputCache(PolicyName = "CatalogueList")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ReviewDto>>>> GetApprovedReviews([FromQuery] Guid? productId, CancellationToken ct)
     {
-        var query = _db.Reviews.AsNoTracking()
-            .Where(r => r.IsApproved && !r.IsDeleted);
+        var cacheKey = $"reviews:{productId?.ToString() ?? "all"}";
+        var reviews = await _cache.GetOrCreateAsync(
+            cacheKey,
+            CatalogueCacheService.CatalogueTag,
+            TimeSpan.FromMinutes(3),
+            async token =>
+            {
+                var query = _db.Reviews.AsNoTracking()
+                    .Where(r => r.IsApproved && !r.IsDeleted);
 
-        if (productId.HasValue)
-            query = query.Where(r => r.ProductId == productId.Value);
+                if (productId.HasValue)
+                    query = query.Where(r => r.ProductId == productId.Value);
 
-        var reviews = await query
-            .OrderByDescending(r => r.CreatedAtUtc)
-            .Take(20)
-            .Select(r => new ReviewDto(r.Id, r.ReviewerName, r.Rating, r.Title, r.Comment, r.IsVerifiedPurchase, r.AdminReply, r.CreatedAtUtc))
-            .ToListAsync(ct);
+                return (IReadOnlyList<ReviewDto>)await query
+                    .OrderByDescending(r => r.CreatedAtUtc)
+                    .Take(20)
+                    .Select(r => new ReviewDto(r.Id, r.ReviewerName, r.Rating, r.Title, r.Comment, r.IsVerifiedPurchase, r.AdminReply, r.CreatedAtUtc))
+                    .ToListAsync(token);
+            },
+            ct);
 
+        Response.Headers.CacheControl = "public, max-age=60, stale-while-revalidate=180";
         return Ok(ApiResponse<IReadOnlyList<ReviewDto>>.Ok(reviews));
     }
 
