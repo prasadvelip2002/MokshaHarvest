@@ -52,14 +52,14 @@ public class CatalogueController : BaseApiController
         CancellationToken ct = default)
     {
         var query = new ProductFilterQuery(search, categorySlug, minPrice, maxPrice, inStockOnly, weightLabel, packagingType, sortBy, page, pageSize);
-        var cacheKey = $"products:{categorySlug?.Trim().ToLowerInvariant()}:{search?.Trim().ToLowerInvariant()}:{minPrice}:{maxPrice}:{inStockOnly}:{weightLabel?.Trim().ToLowerInvariant()}:{packagingType?.Trim().ToLowerInvariant()}:{sortBy.Trim().ToLowerInvariant()}:{Math.Max(1, page)}:{Math.Clamp(pageSize, 1, 50)}";
+        var cacheKey = CatalogueCacheService.BuildProductsKey(query);
         var result = await _cache.GetOrCreateAsync(
             cacheKey,
             CatalogueCacheService.CatalogueTag,
-            TimeSpan.FromSeconds(60),
+            TimeSpan.FromMinutes(5),
             token => _catalogue.GetProductsAsync(query, token),
             ct);
-        Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=120";
+        Response.Headers.CacheControl = "public, max-age=60, stale-while-revalidate=300";
         return Ok(ApiResponse<PagedResult<ProductSummaryDto>>.Ok(result));
     }
 
@@ -74,10 +74,10 @@ public class CatalogueController : BaseApiController
         var items = await _cache.GetOrCreateAsync(
             $"search:{normalized}",
             CatalogueCacheService.CatalogueTag,
-            TimeSpan.FromSeconds(60),
+            TimeSpan.FromMinutes(3),
             token => _catalogue.SearchSuggestionsAsync(normalized, token),
             ct);
-        Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=60";
+        Response.Headers.CacheControl = "public, max-age=60, stale-while-revalidate=180";
         return Ok(ApiResponse<IReadOnlyList<ProductSummaryDto>>.Ok(items));
     }
 
@@ -89,7 +89,7 @@ public class CatalogueController : BaseApiController
         var detail = await _cache.GetOrCreateAsync(
             $"product:{normalized}",
             CatalogueCacheService.CatalogueTag,
-            TimeSpan.FromMinutes(2),
+            TimeSpan.FromMinutes(5),
             token => _catalogue.GetProductBySlugAsync(normalized, token),
             ct);
         Response.Headers.CacheControl = "public, max-age=60, stale-while-revalidate=300";

@@ -53,8 +53,8 @@ builder.Services.AddMemoryCache(opt =>
 builder.Services.AddOutputCache(options =>
 {
     options.SizeLimit = 64 * 1024 * 1024; // 64 MB RAM ceiling for cached public responses
-    options.AddPolicy("CatalogueList", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromSeconds(60)).Tag(CatalogueCacheService.CatalogueTag));
-    options.AddPolicy("CatalogueDetail", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(2)).Tag(CatalogueCacheService.CatalogueTag));
+    options.AddPolicy("CatalogueList", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(5)).Tag(CatalogueCacheService.CatalogueTag));
+    options.AddPolicy("CatalogueDetail", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(5)).Tag(CatalogueCacheService.CatalogueTag));
     options.AddPolicy("Banners", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(5)).Tag(CatalogueCacheService.BannersTag));
     options.AddPolicy("PublicSettings", policy => policy.AddPolicy<PublicCatalogueOutputCachePolicy>().Expire(TimeSpan.FromMinutes(5)).Tag(CatalogueCacheService.SettingsTag));
 });
@@ -238,6 +238,7 @@ if (!app.Environment.IsEnvironment("Testing"))
     try
     {
         await DbInitializer.SeedAsync(app.Services, app.Environment);
+        _ = Task.Run(() => WarmCatalogueCacheAsync(app.Services));
     }
     catch (Exception ex)
     {
@@ -246,6 +247,40 @@ if (!app.Environment.IsEnvironment("Testing"))
 }
 
 app.Run();
+
+static async Task WarmCatalogueCacheAsync(IServiceProvider rootServices)
+{
+    try
+    {
+        using var scope = rootServices.CreateScope();
+        var cache = scope.ServiceProvider.GetRequiredService<CatalogueCacheService>();
+        var catalogue = scope.ServiceProvider.GetRequiredService<ICatalogueService>();
+
+        await cache.GetOrCreateAsync(
+            "categories:all",
+            CatalogueCacheService.CatalogueTag,
+            TimeSpan.FromMinutes(5),
+            catalogue.GetCategoriesAsync);
+
+        var homeQuery = new MokshaHarvest.Application.DTOs.ProductFilterQuery(PageSize: 20);
+        await cache.GetOrCreateAsync(
+            CatalogueCacheService.BuildProductsKey(homeQuery),
+            CatalogueCacheService.CatalogueTag,
+            TimeSpan.FromMinutes(5),
+            token => catalogue.GetProductsAsync(homeQuery, token));
+
+        var shopQuery = new MokshaHarvest.Application.DTOs.ProductFilterQuery(PageSize: 12);
+        await cache.GetOrCreateAsync(
+            CatalogueCacheService.BuildProductsKey(shopQuery),
+            CatalogueCacheService.CatalogueTag,
+            TimeSpan.FromMinutes(5),
+            token => catalogue.GetProductsAsync(shopQuery, token));
+    }
+    catch (Exception ex)
+    {
+        Log.Debug(ex, "Background catalogue cache warmup skipped.");
+    }
+}
 
 public partial class Program { }
 

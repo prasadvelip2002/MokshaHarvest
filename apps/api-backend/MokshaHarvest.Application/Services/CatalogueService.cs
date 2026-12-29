@@ -40,25 +40,20 @@ public class CatalogueService : ICatalogueService
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 50);
 
-        var productsQuery = _db.Products
+        var baseQuery = _db.Products
             .AsNoTracking()
-            .AsSplitQuery()
-            .Include(p => p.Category)
-            .Include(p => p.Images)
-            .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted))
-                .ThenInclude(v => v.Inventory)
             .Where(p => p.IsActive && !p.IsDraft && !p.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(query.CategorySlug))
         {
             var catSlug = query.CategorySlug.Trim().ToLowerInvariant();
-            productsQuery = productsQuery.Where(p => p.Category.Slug.ToLower() == catSlug);
+            baseQuery = baseQuery.Where(p => p.Category.Slug.ToLower() == catSlug);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim().ToLowerInvariant();
-            productsQuery = productsQuery.Where(p =>
+            baseQuery = baseQuery.Where(p =>
                 p.Name.ToLower().Contains(term) ||
                 p.ShortDescription.ToLower().Contains(term) ||
                 p.Category.Name.ToLower().Contains(term) ||
@@ -67,55 +62,58 @@ public class CatalogueService : ICatalogueService
 
         if (query.MinPrice.HasValue)
         {
-            productsQuery = productsQuery.Where(p =>
-                p.Variants.Any(v => v.IsActive && v.SellingPrice >= query.MinPrice.Value));
+            baseQuery = baseQuery.Where(p =>
+                p.Variants.Any(v => v.IsActive && !v.IsDeleted && v.SellingPrice >= query.MinPrice.Value));
         }
 
         if (query.MaxPrice.HasValue)
         {
-            productsQuery = productsQuery.Where(p =>
-                p.Variants.Any(v => v.IsActive && v.SellingPrice <= query.MaxPrice.Value));
+            baseQuery = baseQuery.Where(p =>
+                p.Variants.Any(v => v.IsActive && !v.IsDeleted && v.SellingPrice <= query.MaxPrice.Value));
         }
 
         if (query.InStockOnly == true)
         {
-            productsQuery = productsQuery.Where(p =>
-                p.Variants.Any(v => v.IsActive && v.Inventory != null && v.Inventory.AvailableStock > 0));
+            baseQuery = baseQuery.Where(p =>
+                p.Variants.Any(v => v.IsActive && !v.IsDeleted && v.Inventory != null && v.Inventory.AvailableStock > 0));
         }
 
         if (!string.IsNullOrWhiteSpace(query.WeightLabel))
         {
             var w = query.WeightLabel.Trim().ToLowerInvariant();
-            productsQuery = productsQuery.Where(p =>
-                p.Variants.Any(v => v.IsActive && v.VariantLabel.ToLower() == w));
+            baseQuery = baseQuery.Where(p =>
+                p.Variants.Any(v => v.IsActive && !v.IsDeleted && v.VariantLabel.ToLower() == w));
         }
 
         if (!string.IsNullOrWhiteSpace(query.PackagingType) &&
             Enum.TryParse<PackagingType>(query.PackagingType, true, out var parsedPackaging))
         {
-            productsQuery = productsQuery.Where(p =>
-                p.Variants.Any(v => v.IsActive && v.PackagingType == parsedPackaging));
+            baseQuery = baseQuery.Where(p =>
+                p.Variants.Any(v => v.IsActive && !v.IsDeleted && v.PackagingType == parsedPackaging));
         }
 
-        productsQuery = query.SortBy.ToLowerInvariant() switch
+        baseQuery = query.SortBy.ToLowerInvariant() switch
         {
-            "price_asc" => productsQuery.OrderBy(p => p.Variants.Where(v => v.IsActive).Min(v => (decimal?)v.SellingPrice) ?? 0m),
-            "price_desc" => productsQuery.OrderByDescending(p => p.Variants.Where(v => v.IsActive).Min(v => (decimal?)v.SellingPrice) ?? 0m),
-            "newest" => productsQuery.OrderByDescending(p => p.CreatedAtUtc),
-            "popular" => productsQuery.OrderByDescending(p => p.TotalSoldCount).ThenBy(p => p.DisplayOrder),
-            "rating" => productsQuery.OrderByDescending(p => p.AverageRating).ThenByDescending(p => p.ReviewCount),
-            _ => productsQuery.OrderByDescending(p => p.IsFeatured).ThenBy(p => p.DisplayOrder)
+            "price_asc" => baseQuery.OrderBy(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted).Min(v => (decimal?)v.SellingPrice) ?? 0m),
+            "price_desc" => baseQuery.OrderByDescending(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted).Min(v => (decimal?)v.SellingPrice) ?? 0m),
+            "newest" => baseQuery.OrderByDescending(p => p.CreatedAtUtc),
+            "popular" => baseQuery.OrderByDescending(p => p.TotalSoldCount).ThenBy(p => p.DisplayOrder),
+            "rating" => baseQuery.OrderByDescending(p => p.AverageRating).ThenByDescending(p => p.ReviewCount),
+            _ => baseQuery.OrderByDescending(p => p.IsFeatured).ThenBy(p => p.DisplayOrder)
         };
 
-        var totalCount = await productsQuery.CountAsync(ct);
-        var items = await productsQuery
+        var projected = await SelectSummaries(baseQuery)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);
 
+        var totalCount = page == 1 && projected.Count < pageSize
+            ? projected.Count
+            : await baseQuery.CountAsync(ct);
+
         return new PagedResult<ProductSummaryDto>
         {
-            Items = items.Select(MapToSummary).ToList(),
+            Items = projected.Select(MapProjectedSummary).ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount
@@ -139,18 +137,14 @@ public class CatalogueService : ICatalogueService
             .FirstOrDefaultAsync(p => p.Slug == normalized && p.IsActive && !p.IsDraft && !p.IsDeleted, ct)
             ?? throw new NotFoundException($"Product '{slug}' was not found.", "product_not_found");
 
-        var related = await _db.Products
+        var relatedQuery = _db.Products
             .AsNoTracking()
-            .AsSplitQuery()
-            .Include(p => p.Category)
-            .Include(p => p.Images)
-            .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted))
-                .ThenInclude(v => v.Inventory)
             .Where(p => p.Id != product.Id && p.IsActive && !p.IsDraft && !p.IsDeleted)
             .OrderByDescending(p => p.CategoryId == product.CategoryId)
             .ThenBy(p => p.DisplayOrder)
-            .Take(4)
-            .ToListAsync(ct);
+            .Take(4);
+
+        var related = await SelectSummaries(relatedQuery).ToListAsync(ct);
 
         return new ProductDetailDto(
             product.Id,
@@ -191,7 +185,7 @@ public class CatalogueService : ICatalogueService
             product.Reviews.Select(r => new ReviewDto(
                 r.Id, r.ReviewerName, r.Rating, r.Title, r.Comment, r.IsVerifiedPurchase, r.AdminReply, r.CreatedAtUtc
             )).ToList(),
-            related.Select(MapToSummary).ToList()
+            related.Select(MapProjectedSummary).ToList()
         );
     }
 
@@ -199,20 +193,79 @@ public class CatalogueService : ICatalogueService
     {
         if (string.IsNullOrWhiteSpace(term)) return Array.Empty<ProductSummaryDto>();
         var normalized = term.Trim().ToLowerInvariant();
-        var items = await _db.Products
+        var query = _db.Products
             .AsNoTracking()
-            .AsSplitQuery()
-            .Include(p => p.Category)
-            .Include(p => p.Images)
-            .Include(p => p.Variants.Where(v => v.IsActive && !v.IsDeleted))
-                .ThenInclude(v => v.Inventory)
             .Where(p => p.IsActive && !p.IsDraft && !p.IsDeleted &&
                         (p.Name.ToLower().Contains(normalized) || p.Category.Name.ToLower().Contains(normalized)))
             .OrderBy(p => p.DisplayOrder)
-            .Take(6)
-            .ToListAsync(ct);
+            .Take(6);
 
-        return items.Select(MapToSummary).ToList();
+        var items = await SelectSummaries(query).ToListAsync(ct);
+        return items.Select(MapProjectedSummary).ToList();
+    }
+
+    private static IQueryable<ProjectedProductSummary> SelectSummaries(IQueryable<Product> query) =>
+        query.Select(p => new ProjectedProductSummary(
+            p.Id,
+            p.Name,
+            p.Slug,
+            p.ShortDescription,
+            p.Category.Name,
+            p.Category.Slug,
+            p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder).Select(i => i.ImageUrl).FirstOrDefault(),
+            p.IsFeatured,
+            p.IsBestSeller,
+            p.IsVegetarian,
+            p.AverageRating,
+            p.ReviewCount,
+            p.Variants
+                .Where(v => v.IsActive && !v.IsDeleted)
+                .OrderBy(v => v.DisplayOrder)
+                .Select(v => new ProjectedVariant(
+                    v.Id,
+                    v.Sku,
+                    v.Weight,
+                    v.WeightUnit,
+                    v.VariantLabel,
+                    v.PackagingType,
+                    v.Mrp,
+                    v.SellingPrice,
+                    v.TaxRatePercent,
+                    v.HsnCode,
+                    v.ImageUrl,
+                    v.IsActive,
+                    v.Inventory != null ? v.Inventory.AvailableStock : 0,
+                    v.LowStockThreshold,
+                    v.IsDemoPrice))
+                .ToList()
+        ));
+
+    private static ProductSummaryDto MapProjectedSummary(ProjectedProductSummary p)
+    {
+        var variants = p.Variants.Select(v => BuildVariantDto(
+            v.Id, v.Sku, v.Weight, v.WeightUnit, v.VariantLabel, v.PackagingType,
+            v.Mrp, v.SellingPrice, v.TaxRatePercent, v.HsnCode, v.ImageUrl,
+            v.IsActive, v.AvailableStock, v.LowStockThreshold, v.IsDemoPrice)).ToList();
+        var firstVariant = variants.FirstOrDefault();
+
+        return new ProductSummaryDto(
+            p.Id,
+            p.Name,
+            p.Slug,
+            p.ShortDescription,
+            p.CategoryName,
+            p.CategorySlug,
+            p.PrimaryImageUrl ?? "/images/brand/moksha-logo.jpg",
+            firstVariant?.SellingPrice ?? 0m,
+            firstVariant?.Mrp,
+            p.IsFeatured,
+            p.IsBestSeller,
+            p.IsVegetarian,
+            p.AverageRating,
+            p.ReviewCount,
+            variants.Any(v => v.IsInStock),
+            variants
+        );
     }
 
     public static ProductSummaryDto MapToSummary(Product p)
@@ -242,32 +295,83 @@ public class CatalogueService : ICatalogueService
         );
     }
 
-    public static ProductVariantDto MapVariant(ProductVariant v)
+    public static ProductVariantDto MapVariant(ProductVariant v) => BuildVariantDto(
+        v.Id, v.Sku, v.Weight, v.WeightUnit, v.VariantLabel, v.PackagingType,
+        v.Mrp, v.SellingPrice, v.TaxRatePercent, v.HsnCode, v.ImageUrl,
+        v.IsActive, v.Inventory?.AvailableStock ?? 0, v.LowStockThreshold, v.IsDemoPrice);
+
+    private static ProductVariantDto BuildVariantDto(
+        Guid id,
+        string sku,
+        decimal weight,
+        WeightUnit weightUnit,
+        string variantLabel,
+        PackagingType packagingType,
+        decimal mrp,
+        decimal sellingPrice,
+        decimal taxRatePercent,
+        string? hsnCode,
+        string? imageUrl,
+        bool isActive,
+        int stock,
+        int lowStockThreshold,
+        bool isDemoPrice)
     {
-        var stock = v.Inventory?.AvailableStock ?? 0;
-        var discountAmt = Math.Max(0, v.Mrp - v.SellingPrice);
-        var discountPct = v.Mrp > 0 ? Math.Round(discountAmt / v.Mrp * 100m, 0) : 0m;
+        var discountAmt = Math.Max(0, mrp - sellingPrice);
+        var discountPct = mrp > 0 ? Math.Round(discountAmt / mrp * 100m, 0) : 0m;
 
         return new ProductVariantDto(
-            v.Id,
-            v.Sku,
-            v.Weight,
-            v.WeightUnit.ToString(),
-            v.VariantLabel,
-            v.PackagingType.ToString(),
-            v.Mrp,
-            v.SellingPrice,
+            id,
+            sku,
+            weight,
+            weightUnit.ToString(),
+            variantLabel,
+            packagingType.ToString(),
+            mrp,
+            sellingPrice,
             discountAmt,
             discountPct,
-            v.TaxRatePercent,
-            v.HsnCode,
-            v.ImageUrl,
-            v.IsActive,
+            taxRatePercent,
+            hsnCode,
+            imageUrl,
+            isActive,
             stock,
-            v.LowStockThreshold,
-            stock > 0 && v.IsActive,
-            stock > 0 && stock <= v.LowStockThreshold,
-            v.IsDemoPrice
+            lowStockThreshold,
+            stock > 0 && isActive,
+            stock > 0 && stock <= lowStockThreshold,
+            isDemoPrice
         );
     }
+
+    private sealed record ProjectedProductSummary(
+        Guid Id,
+        string Name,
+        string Slug,
+        string ShortDescription,
+        string CategoryName,
+        string CategorySlug,
+        string? PrimaryImageUrl,
+        bool IsFeatured,
+        bool IsBestSeller,
+        bool IsVegetarian,
+        decimal AverageRating,
+        int ReviewCount,
+        List<ProjectedVariant> Variants);
+
+    private sealed record ProjectedVariant(
+        Guid Id,
+        string Sku,
+        decimal Weight,
+        WeightUnit WeightUnit,
+        string VariantLabel,
+        PackagingType PackagingType,
+        decimal Mrp,
+        decimal SellingPrice,
+        decimal TaxRatePercent,
+        string? HsnCode,
+        string? ImageUrl,
+        bool IsActive,
+        int AvailableStock,
+        int LowStockThreshold,
+        bool IsDemoPrice);
 }

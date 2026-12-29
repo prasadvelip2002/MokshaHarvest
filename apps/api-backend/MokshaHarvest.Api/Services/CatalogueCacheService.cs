@@ -108,6 +108,9 @@ public sealed class CatalogueCacheService : ICatalogueCacheInvalidator
         return _outputCacheStore.EvictByTagAsync(SettingsTag, ct).AsTask();
     }
 
+    public static string BuildProductsKey(MokshaHarvest.Application.DTOs.ProductFilterQuery q) =>
+        $"products:{q.CategorySlug?.Trim().ToLowerInvariant()}:{q.Search?.Trim().ToLowerInvariant()}:{q.MinPrice}:{q.MaxPrice}:{q.InStockOnly}:{q.WeightLabel?.Trim().ToLowerInvariant()}:{q.PackagingType?.Trim().ToLowerInvariant()}:{q.SortBy.Trim().ToLowerInvariant()}:{Math.Max(1, q.Page)}:{Math.Clamp(q.PageSize, 1, 50)}";
+
     private long GetVersion(string scope) => scope switch
     {
         BannersTag => Interlocked.Read(ref _bannersVersion),

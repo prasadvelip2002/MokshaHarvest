@@ -7,6 +7,7 @@ import { Filter, Search, SlidersHorizontal, X } from "lucide-react";
 import { storefrontApi } from "@/services/storefrontService";
 import { useCategories } from "@/hooks/useCartWishlist";
 import { ProductCard } from "@/components/shop/ProductCard";
+import type { Category, PagedResult, ProductSummary } from "@/types";
 
 const emptySubscribe = () => () => {};
 
@@ -16,7 +17,15 @@ const PACKAGING_FILTERS = [
   { label: "Sealed Glass Jar", value: "GlassJar" },
 ];
 
-export function ShopCatalogueClient({ initialCategorySlug }: { initialCategorySlug?: string }) {
+export function ShopCatalogueClient({
+  initialCategorySlug,
+  initialCategories,
+  initialProducts,
+}: {
+  initialCategorySlug?: string;
+  initialCategories?: Category[];
+  initialProducts?: PagedResult<ProductSummary>;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -37,7 +46,18 @@ export function ShopCatalogueClient({ initialCategorySlug }: { initialCategorySl
     () => false
   );
 
-  const { data: rawCategories } = useCategories();
+  const { data: rawCategories } = useCategories(initialCategories);
+
+  const isDefaultFilter =
+    !search &&
+    categorySlug === (initialCategorySlug ?? "") &&
+    !minPrice &&
+    !maxPrice &&
+    !inStockOnly &&
+    !weightLabel &&
+    !packagingType &&
+    sortBy === "featured" &&
+    page === 1;
 
   const { data: rawData, isLoading: rawLoading } = useQuery({
     queryKey: [
@@ -57,12 +77,15 @@ export function ShopCatalogueClient({ initialCategorySlug }: { initialCategorySl
         page,
         pageSize: 12,
       }),
+    initialData: isDefaultFilter ? initialProducts : undefined,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Prevent React hydration mismatch when shared QueryClient resolves inside a Suspense boundary
-  const categories = isHydrated ? rawCategories : undefined;
-  const data = isHydrated ? rawData : undefined;
-  const isLoading = !isHydrated || rawLoading;
+  const fallbackProducts = isDefaultFilter ? initialProducts : undefined;
+  const categories = isHydrated ? (rawCategories ?? initialCategories) : initialCategories;
+  const data = isHydrated ? (rawData ?? fallbackProducts) : fallbackProducts;
+  const isLoading = !data && (!isHydrated || rawLoading);
 
   const clearAll = () => {
     setSearch("");

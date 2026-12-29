@@ -3,19 +3,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { storefrontApi } from "@/services/storefrontService";
 import { useCartUiStore } from "@/stores/useCartUiStore";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { hasGuestToken } from "@/lib/utils";
+import type { Category } from "@/types";
 
 export function useCart() {
+  const session = useAuthStore((s) => s.session);
+  const isAuthHydrated = useAuthStore((s) => s.isHydrated);
   return useQuery({
     queryKey: ["cart"],
     queryFn: () => storefrontApi.getCart(),
+    enabled: isAuthHydrated && (Boolean(session) || hasGuestToken()),
     retry: 1,
   });
 }
 
 export function useWishlist() {
+  const session = useAuthStore((s) => s.session);
+  const isAuthHydrated = useAuthStore((s) => s.isHydrated);
   return useQuery({
     queryKey: ["wishlist"],
     queryFn: () => storefrontApi.getWishlist(),
+    enabled: isAuthHydrated && (Boolean(session) || hasGuestToken()),
     retry: 1,
   });
 }
@@ -29,10 +38,11 @@ export function usePublicSettings() {
   });
 }
 
-export function useCategories() {
+export function useCategories(initialData?: Category[]) {
   return useQuery({
     queryKey: ["categories"],
     queryFn: () => storefrontApi.getCategories(),
+    initialData,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
