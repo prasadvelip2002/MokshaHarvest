@@ -7,7 +7,7 @@ import { buildWhatsAppLink } from "@/lib/utils";
 
 export function FloatingWhatsApp() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/admin")) return null;
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/products/")) return null;
 
   const url = buildWhatsAppLink(
     "Hello Moksha Harvest! I would like to know more about your homemade food products."
